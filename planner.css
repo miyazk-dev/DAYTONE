@@ -1,0 +1,19 @@
+#planner{width:min(900px,96vw);max-height:90dvh;padding:clamp(14px,3vw,28px);overflow:auto}
+#planner button,#planner input,#planner select,#openPlan,#progressReload{min-height:44px}
+#planner .tools,#tabs,#totals{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+#planner .tools{justify-content:space-between}
+#tabs{margin:14px 0}
+#planner button[aria-pressed=true]{background:#16607d;color:white}
+#planner form{display:grid;grid-template-columns:repeat(auto-fit,minmax(125px,1fr));align-items:end;gap:10px}
+#planner label{min-width:0;font-size:.84rem}
+#planner input,#planner select{display:block;min-width:0;margin-top:4px;font-size:16px}
+#planner .entry,#totals span{border:1px solid var(--line);border-radius:12px;padding:8px 12px;margin-top:10px;overflow-wrap:anywhere}
+#planner .entry>div:first-child{flex:1;min-width:135px}
+#planner progress{display:block;width:100%;accent-color:#2094b8}
+#progressRows .digest{display:block;width:100%;color:inherit;text-align:left;padding:8px 4px;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
+#progressRows .digest:hover{background:#80808022}
+#progressRows .digest b{color:var(--ice);margin-right:12px}
+[data-privacy=on] #openPlan,[data-privacy=on] .progress-panel{display:none!important}
+@media(orientation:portrait) and (max-width:1024px){#planner form{grid-template-columns:1fr 1fr}#planner{width:94vw}}
+@media(max-width:540px){#planner form{grid-template-columns:1fr}#planner .entry>div:first-child{flex-basis:100%}}
+@media(pointer:coarse){main .statusbar{height:auto;min-height:46px;flex-wrap:wrap}main{padding-left:max(16px,env(safe-area-inset-left));padding-right:max(16px,env(safe-area-inset-right))}}
