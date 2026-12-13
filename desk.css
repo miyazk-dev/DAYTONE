@@ -348,3 +348,49 @@ main > .music-card { border-radius: 15px; }
     [data-hide-graph="yes"] .timeline #timeline { grid-template-columns: 1fr; }
   }
 }
+
+/* Midnight • keep the three original skins selectable */
+html[data-theme="midnight"] body::before{
+  background:radial-gradient(ellipse at 12% 0%,#1b3945,transparent 53%),radial-gradient(ellipse at 92% 95%,#232940,transparent 46%),#090f18;
+}
+html[data-theme="midnight"] main{
+  --ink:#edf4fc;--muted:#adbdce;--ice:#88e8d4;--edge:#b5d9ff22;--line:#c1d8f023;
+  --tile:linear-gradient(125deg,#182639,#121d2f);
+  background:#0c1421ed;box-shadow:0 18px 64px #02071270,inset 0 0 0 1px var(--edge);
+}
+html[data-theme="midnight"] main :is(.side-stack>*,.day-strip>.card,.summary-row>section,.music-card){
+  background:var(--tile);border:1px solid var(--edge);border-radius:16px;box-shadow:inset 0 1px #ffffff04;
+}
+html[data-theme="midnight"] .instrument .dial{
+  border-radius:18px;border:1px solid #92e8f037;
+  background:radial-gradient(ellipse at center,#203c50 0%,transparent 62%),radial-gradient(ellipse at 0 0,#164043,transparent 50%),linear-gradient(135deg,#101d2d,#142137 70%,#242843);
+}
+html[data-theme="midnight"] main :is(#quickFocus,#openPlan,.focus-primary){
+  background:#91efda;color:#092b2b;border:0;font-weight:650;padding-inline:16px;box-shadow:0 2px 12px #07172550;
+}
+html[data-theme="midnight"] main :is(.desk-symbol,#weather,.week-dates [aria-current],.accent){color:#91efda}
+html[data-theme="midnight"] main .desk-name{letter-spacing:.13em}
+html[data-theme="midnight"] main .clock-group{border-color:#79dac5}
+html[data-theme="midnight"] .progress-panel #progressRows .digest b{color:#99eadb;display:inline-block;min-width:6.5em}
+html[data-theme="midnight"] .progress-panel #progressRows .digest:nth-child(even) b{color:#b2c7ff}
+html[data-theme="midnight"] :is(dialog#planner,dialog#dialog,dialog:has([data-skin])){background:#f3f7fb;color:#14283b;border:1px solid #ffffffb0;box-shadow:0 22px 80px #0006}
+html[data-theme="midnight"] #planner .entry{background:#fff;border-color:#dbe5ef;padding:10px 14px}
+html #planner #tabs button[aria-pressed=true],html #planner #modes button[aria-pressed=true]{background:#12595c;color:white}
+html #planner #totals span{background:#def6ef;color:#114d46}
+html #planner #tabs{padding-bottom:14px;border-bottom:1px solid #d6e0e9}
+html #planner #modes{display:flex;gap:6px}
+@media(min-width:640px){
+  main .statusbar{min-height:48px;gap:10px}
+  main .statusbar button{min-height:36px}
+  html:not([data-privacy="on"]) main{min-height:740px}
+  main .head-tools{flex-wrap:wrap;justify-content:flex-end}
+  main .instrument .dial #quickFocus{min-height:40px}
+}
+@media(min-width:640px) and (orientation:portrait){
+  html:not([data-privacy="on"]) main{min-height:980px}
+  main>header{flex-wrap:wrap}
+  main .head-tools{flex:1 0 100%;justify-content:space-between}
+}
+@media(pointer:coarse){
+  main .head-tools>button,main .statusbar button,main .instrument .dial #quickFocus{min-height:44px}
+}
