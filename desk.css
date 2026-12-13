@@ -373,12 +373,44 @@ html[data-theme="midnight"] main .desk-name{letter-spacing:.13em}
 html[data-theme="midnight"] main .clock-group{border-color:#79dac5}
 html[data-theme="midnight"] .progress-panel #progressRows .digest b{color:#99eadb;display:inline-block;min-width:6.5em}
 html[data-theme="midnight"] .progress-panel #progressRows .digest:nth-child(even) b{color:#b2c7ff}
-html[data-theme="midnight"] :is(dialog#planner,dialog#dialog,dialog:has([data-skin])){background:#f3f7fb;color:#14283b;border:1px solid #ffffffb0;box-shadow:0 22px 80px #0006}
-html[data-theme="midnight"] #planner .entry{background:#fff;border-color:#dbe5ef;padding:10px 14px}
-html #planner #tabs button[aria-pressed=true],html #planner #modes button[aria-pressed=true]{background:#12595c;color:white}
-html #planner #totals span{background:#def6ef;color:#114d46}
-html #planner #tabs{padding-bottom:14px;border-bottom:1px solid #d6e0e9}
-html #planner #modes{display:flex;gap:6px}
+/* Dialog controls share one palette, including native date and select controls. */
+html[data-theme] dialog[open]{
+  color-scheme:dark;--panel:#121d2f;--control:#22334b;--field:#0b1525;
+  --ink:#f2f7ff;--muted:#c2d2e5;--line:#516781;--accent:#91efda;--on-accent:#082e2b;
+  color:var(--ink);background:var(--panel);border:1px solid var(--line);
+  border-radius:18px;box-shadow:0 22px 80px #0007;
+}
+html[data-theme="glass"] dialog[open]{
+  color-scheme:light;--panel:#f5f9fc;--control:#e3edf5;--field:#fff;
+  --ink:#14283b;--muted:#394e62;--line:#8296a8;--accent:#105f5a;--on-accent:#fff;
+}
+html[data-theme="concrete"] dialog[open],html[data-theme="smoke"] dialog[open]{
+  --panel:#202528;--control:#303a40;--field:#12181c;--line:#64737c;--accent:#b8ebfa;
+}
+html[data-theme] dialog[open] :is(h2,h3,label,legend,p,code,li,#modalStatus){color:var(--ink)}
+html[data-theme] dialog[open] :is(.note,small,.meta,.empty){color:var(--muted)}
+html[data-theme] dialog[open] :is(a,summary,.task-group){color:var(--accent)}
+html[data-theme] dialog[open] :is(input,select,textarea,option){
+  color:var(--ink);background:var(--field);border-color:var(--line);accent-color:var(--accent);
+}
+html[data-theme] dialog[open] ::placeholder{color:var(--muted);opacity:1}
+html[data-theme] dialog[open] button{
+  transition:none;  color:var(--ink);background:var(--control);border:1px solid var(--line);border-radius:10px;
+}
+html[data-theme] dialog[open] button:hover{border-color:var(--accent);color:var(--accent)}
+html[data-theme] dialog[open] :is(button.primaryaction,button[aria-pressed=true],#startGoogle,#body .primaryaction),
+html[data-theme] #planner[open] :is(#tabs,#modes) button[aria-pressed=true]{
+  color:var(--on-accent);background:var(--accent);border-color:var(--accent);font-weight:650;
+}
+html[data-theme] dialog[open] :focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+html[data-theme] #planner[open] .entry,html[data-theme] #planner[open] #totals span{
+  color:var(--ink);background:var(--field);border-color:var(--line);
+}
+html[data-theme] #planner[open] #tabs{padding-bottom:14px;border-bottom:1px solid var(--line)}
+html[data-theme] #planner[open] #totals{margin-top:12px;color:var(--muted)}
+html[data-theme] #planner[open] #modes{display:flex;gap:6px}
+html[data-theme] #planner[open] :is(button,label){font-size:.94rem}
+html[data-theme] #planner[open] progress{accent-color:var(--accent)}
 @media(min-width:640px){
   main .statusbar{min-height:48px;gap:10px}
   main .statusbar button{min-height:36px}
