@@ -1,4 +1,4 @@
-const prefix="daytone:"+self.registration.scope+":", cache=prefix+"6";
+const prefix="daytone:"+self.registration.scope+":", cache=prefix+"7";
 const files="./ index.html app.webmanifest icon-180.png icon-192.png icon-512.png graphite.webp concrete.webp style.css studio.css desk.css focus.css planner.css app.mjs config.mjs demo.mjs focus-model.mjs focus.mjs google.mjs memos.mjs model.mjs music-links.mjs music.mjs orbit.mjs progress.mjs".split(" ");
 const urls=new Set(files.map(f=>new URL(f,self.registration.scope).href));
 self.addEventListener("install",e=>e.waitUntil(caches.open(cache).then(c=>c.addAll(files.map(f=>new Request(new URL(f,self.registration.scope),{cache:"reload"})))).then(()=>self.skipWaiting())));
