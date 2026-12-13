@@ -14,7 +14,7 @@ function setView(key,value) {
   localStorage.setItem("desk-view-"+key,value);
 }
 function updateAppearance() {
-  const theme = root.dataset.theme || "concrete";
+  const theme = root.dataset.theme || "midnight";
   document.querySelectorAll("[data-skin]").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.skin === theme)));
   $("clockSize").value = root.dataset.clockSize || "standard";
   $("showGraph").checked = root.dataset.hideGraph !== "yes";
