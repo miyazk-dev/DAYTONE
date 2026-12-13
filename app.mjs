@@ -296,4 +296,76 @@ if(mode==="google")resumeGoogle(true);
 if(mode==="google"&&clientId)G.loadGoogle().then(()=>{googleReady=true}).catch(()=>{});
 runClock();syncClock();weather();setInterval(()=>{if(!document.hidden)tick()},30000);setInterval(()=>{if(!document.hidden&&G.signedIn())sync();if(!document.hidden&&Date.now()-weatherAt>3600000)weather()},300000);document.addEventListener("visibilitychange",()=>{if(!document.hidden){tick();resumeGoogle()}})
 
-
+// iPad setup and PWA updates. The QR contains only the public setup URL.
+const setupURL=new URL(location.href);
+const fromQR=setupURL.searchParams.get("setup")==="ipad";
+const standalone=navigator.standalone||matchMedia("(display-mode: standalone)").matches;
+const versionPanel=document.createElement("section");
+versionPanel.innerHTML='<hr><div class="inline-links"><button type="button" class="secondary" id="ipadSetup">iPad用QR</button><button type="button" class="secondary" id="checkUpdate">更新を確認</button></div><p id="updateInfo" class="note" role="status"></p>';
+$("viewDialog").append(versionPanel);
+let registration;
+let updatePending=false, switching=false, checkingUpdate=false, lastUpdate=0;
+const updateLabel=msg=>{
+  $("updateInfo").textContent=msg;
+  if($("setupUpdate"))$("setupUpdate").textContent=msg;
+};
+function setupIPad(showCode){
+  const qr=showCode?'<img width="232" height="232" style="display:block;max-width:100%;height:auto;margin:16px auto" alt="DAYTONE iPad初期設定用QR" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAArAAAAKwAQAAAABIP3EbAAAESUlEQVR4nO2d0W6sMAxEh9H9/1/eqzamcQzbl9ZUoHNedgvsKBpcKzIm2V7qwC2qyGJCYLVgZIUJREJgtWBkhQlEQmC1YGSFCURCYLVgZIUJREJgtWBkhQlEQmC1YGSFCURCYLVgZIUJRMIt/x3+za/bcuLjOdqmVxxdP/dzZ79pHa2RFSYQCYHVgpHVBfk258uZXUdWnXn149jH0f1c/Q237AurBSMrTCAS7p9v9ZVnx/f9c5/RjmMj457/pnm0RlaYQCQEVgtGVhfl28rIonkuO7LvWkc44t8bIbIFqwUjK0wgEv4w326HjLvPecex9/j3RohswWrByAoTiIRL8+3r8NeYyc5awvw8/83AHWNF9hOrBSMrTCASLsy32+F07VCYNd054z3DPaM1ssIEIiGwWjCyuiDfHuepa1fCfn5m4Pc1Bf/uKJFNWC0YWWECkdD777Dlfq78HGyt1u5Pydar14yccc9ojawwgUgIrBaMrC6b3+Z3GWbtYD41y9fu3481BXPLhAlEQmC1YGR1MxNO+hNyn+36NsOoIOR+2/kWWr72biYYWWECkRBYLRhZvXteVvu/9lpDnsvOvDv7xvA2YbVgZIUJRML967eDnFnnegmDnH9zDXedC9/NBCMrTCASAqsFI6ucb3dqz1euzp5n2Tn7xduE1YKRFSYQCU+oJ7yWDHtcGWGd+c53Iep17hmtkRUmEAmB1YKR1SXrMc6O2px31xUYz99wWKsJ3LJPrBaMrDCBSHhGf8K29NXmisGeg+v5+u5Z42iNrDCBSAisFoysLu0H29e8nWuC5Ry7Vm7Psi237BOrBSMrTCASntEP9opvM4vWGe1aYRh5ebu1CUZWmEAkBFYLRla1PyH31M4a7rH39uwY89uC1YKRFSYQCU/ov32d5M/ac5tzbZ3tNo/WyAoTiITAasHI6sL9dGqerbPevLLNu90ezC0TJhAJgdWCkdXNTDhdHyy/LbbWFcaRcc3xnYf20RpZYQKREFgtGFld1p9Q98+pZ+pauB+wfsIpVgtGVphAJDxp/7Jt2SOyVhjmjDfv/XDBaI2sMIFICKwWjKwuqCccTp2sNl6/7dfVGa65ZcIEIiGwWjCyupkJy/u8mX2N8blWwlzxNr/78HqACUZWmEAkBFYLRlZrPWHtDVvXoRmz2nX3yJp98XbBasHIChOIhKf0g6nsDJlntmsP7rvdy+5mgpEVJhAJgdWCkdW752U6VA1Gjp09C2tXWF250XgrTCASAqsFI6ubmfBtvq2dCbOWkNdmPD4tu5sJRlaYQCQEVgtGVjXfrvvunq2oMOe3dXcHvC1YLRhZYQKR8JT9ywbru2Znq97WVcjpB7t1JBhZYQKR8Gf9tz/BP/o1st9htWBkhQlEQmC1YGSFCURCYLVgZIUJREJgtWBkhQlEQmC1YGSFCURCYLVgZIUJREJgtWBkhQlEQmC1YGTVZcJ/BsYAjD96YmAAAAAASUVORK5CYII="><p>iPadのカメラで読み取ってください。QRには公開URLだけが入っています。</p>':"";
+  const intro=standalone?"ホーム画面から起動しました。学習管理はこのまま使えます。":"Safariの共有メニューから「ホーム画面に追加」を選び、追加したDAYTONEを開いてください。";
+  openModal("iPadセットアップ",qr+"<p>"+intro+'</p><p id="setupUpdate" role="status"></p><p class="note">Google連携はホーム画面から初回に設定します。個人データやアカウントはQRで転送されません。</p><button id="setupDone" class="primaryaction">閉じる</button> '+(standalone?'<button id="setupSignIn" class="secondary">Google連携</button>':""));
+  $("setupUpdate").textContent=$("updateInfo").textContent;
+  $("setupDone").onclick=closeModal;
+  if($("setupSignIn"))$("setupSignIn").onclick=()=>{closeModal();setTimeout(()=>settings(),100)};
+}
+$("ipadSetup").onclick=()=>{$("viewDialog").close();setupIPad(true)};
+if(fromQR){
+  setupURL.searchParams.delete("setup");history.replaceState(null,"",setupURL);
+  setupIPad(false);
+}else if(standalone&&!clientId&&!localStorage.getItem("desk-ipad-intro")&&!setupURL.searchParams.has("setup")){
+  localStorage.setItem("desk-ipad-intro","1");setupIPad(false);
+}
+function applyUpdate(){
+  if(!updatePending||switching||document.hidden)return;
+  if(writing||busy||recording()||document.querySelector("dialog[open],input:focus,textarea:focus,select:focus,[data-focusing],.is-playing")||$("focusSettings").open){
+    updateLabel("新版の準備完了 · 操作が終わると切り替わります");
+    return;
+  }
+  switching=true;location.reload();
+}
+async function checkUpdate(manual=false){
+  if(!("serviceWorker" in navigator)){updateLabel("このブラウザはオフライン保存に未対応です");return}
+  if(updatePending){applyUpdate();return}
+  if(checkingUpdate||document.hidden||(!manual&&Date.now()-lastUpdate<60000))return;
+  if(!navigator.onLine){updateLabel("オフライン · 通信復帰時に確認します");return}
+  checkingUpdate=true;lastUpdate=Date.now();updateLabel("更新を確認中…");
+  try{
+    const sw=navigator.serviceWorker;
+    const existing=registration;
+    const reg=registration??=await sw.register("./sw.js",{updateViaCache:"none"});
+    if((manual||existing||sw.controller)&&!reg.installing&&reg.active)await reg.update();
+    if(updatePending)return;
+    if(reg.installing){
+      const worker=reg.installing;
+      updateLabel("オフライン用のデータを保存中…");
+      worker.addEventListener("statechange",()=>{
+        if(worker.state==="redundant")updateLabel("保存に失敗しました。現在の版を使います");
+        if(worker.state==="activated"&&!updatePending)updateLabel("オフライン保存済み");
+      });
+    }else updateLabel("更新確認済み · "+clock(deskNow()));
+  }catch{if(!updatePending)updateLabel("確認できませんでした。通信復帰時に再試行します")}
+  finally{checkingUpdate=false}
+}
+if("serviceWorker" in navigator){
+  let controlled=!!navigator.serviceWorker.controller;
+  navigator.serviceWorker.addEventListener("controllerchange",()=>{
+    if(!controlled){controlled=true;updateLabel("オフライン保存済み");return}
+    updatePending=true;applyUpdate();
+  });
+  document.addEventListener("visibilitychange",()=>{if(!document.hidden)checkUpdate()});
+  window.addEventListener("online",()=>checkUpdate(true));
+  document.addEventListener("close",()=>setTimeout(applyUpdate,300),true);
+  setInterval(()=>checkUpdate(),15*60000);
+  setInterval(()=>{if(updatePending)applyUpdate()},5000);
+}
+$("checkUpdate").onclick=()=>checkUpdate(true);
+checkUpdate();
