@@ -2,12 +2,32 @@ const CAL="https://www.googleapis.com/calendar/v3",TASK="https://tasks.googleapi
 const scopes=["https://www.googleapis.com/auth/calendar.readonly","https://www.googleapis.com/auth/tasks"];
 let auth=null,expires=0,loading;
 export const signedIn=()=>Boolean(auth&&Date.now()<expires);
-export function forget(){auth=null;expires=0}
+const sessionKey="daytone:google:"+new URL(".",import.meta.url).pathname;
+let expiryTimer;
+export function forget(){
+  auth=null;expires=0;clearTimeout(expiryTimer);
+  try{sessionStorage.removeItem(sessionKey)}catch{}
+}
+function remember(id,token,until){
+  forget();
+  if(!id||typeof token!=="string"||!token||!Number.isFinite(until)||until<=Date.now())return false;
+  auth=token;expires=until;
+  expiryTimer=setTimeout(forget,until-Date.now());
+  try{sessionStorage.setItem(sessionKey,JSON.stringify({id,token,until}))}catch{}
+  return true;
+}
+export function restore(id){
+  try{
+    const saved=JSON.parse(sessionStorage.getItem(sessionKey));
+    if(id&&saved?.id===id)return remember(id,saved.token,saved.until);
+  }catch{}
+  forget();return false;
+}
 export function loadGoogle(){
  if(window.google?.accounts?.oauth2)return Promise.resolve();
  if(!loading)loading=new Promise((resolve,reject)=>{const script=document.createElement("script");script.src="https://accounts.google.com/gsi/client";script.async=true;const fail=()=>{script.remove();loading=null;reject(new Error("Googleの認証画面を読み込めません。通信を確認して再度お試しください。"))};script.onload=()=>window.google?.accounts?.oauth2?resolve():fail();script.onerror=fail;document.head.append(script)});return loading
 }
-export function authorize(id){return new Promise((resolve,reject)=>{const api=window.google.accounts.oauth2;const client=api.initTokenClient({client_id:id,scope:scopes.join(" "),callback:r=>{if(r.error||!api.hasGrantedAllScopes(r,...scopes)){reject(new Error("カレンダーの参照とタスクの更新の両方を許可してください。"));return}auth=r.access_token;expires=Date.now()+Number(r.expires_in)*1000;resolve()},error_callback:e=>reject(new Error(e.type==="popup_closed"?"Google連携をキャンセルしました。":"認証画面を開けません。Safariでこのサイトを開いてお試しください。"))});client.requestAccessToken({prompt:"select_account"})})}
+export function authorize(id,reconnect=false){return new Promise((resolve,reject)=>{const api=window.google.accounts.oauth2;const client=api.initTokenClient({client_id:id,scope:scopes.join(" "),callback:r=>{if(r.error||!api.hasGrantedAllScopes(r,...scopes)){reject(new Error("カレンダーの参照とタスクの更新の両方を許可してください。"));return}if(!remember(id,r.access_token,Date.now()+Number(r.expires_in)*1000-15000)){reject(new Error("Googleに再接続してください。"));return}resolve()},error_callback:e=>reject(new Error(e.type==="popup_closed"?"Google連携をキャンセルしました。":"認証画面を開けません。Safariでこのサイトを開いてお試しください。"))});client.requestAccessToken({prompt:reconnect?"":"select_account"})})}
 async function request(path,options={}){if(!signedIn())throw new Error("Googleの認証期限が切れました。再接続してください。");const token=auth;const response=await fetch(path,{...options,headers:{Authorization:"Bearer "+token,...(options.body?{"Content-Type":"application/json"}:{})},cache:"no-store"});if(!response.ok){if(response.status===401&&auth===token)forget();const err=await response.json().catch(()=>({}));throw new Error((response.status===401?"Googleに再接続してください。":response.status===403?"Google側のAPI設定と許可を確認してください。":"Googleとの通信に失敗しました。")+" "+(err.error?.message||response.status))}return response.status===204?{}:response.json()}
 async function pages(path,params){let all=[],pageToken="";do{const query=new URLSearchParams(params);if(pageToken)query.set("pageToken",pageToken);const data=await request(path+"?"+query);all.push(...(data.items||[]));pageToken=data.nextPageToken}while(pageToken);return all}
 async function mapLimited(items,fn){const result=new Array(items.length);let cursor=0;async function run(){while(cursor<items.length){const i=cursor++;result[i]=await fn(items[i])}}await Promise.all(Array.from({length:Math.min(4,items.length)},run));return result}
