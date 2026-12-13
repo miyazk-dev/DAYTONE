@@ -156,7 +156,56 @@ $("sampleMode").onclick=()=>{
   if(mode==="google"&&G.signedIn())sync();
 };
 $("connect").onclick=settings;$("sync").onclick=sync;$("allTasks").onclick=showTasks;$("add").onclick=addTask;$("docs").onclick=()=>docs();$("voice").onclick=()=>{openModal("ボイスメモ","");memoPanel($("body"),$("modalStatus")).catch(()=>modalMsg("この端末の録音データを読み込めませんでした。"))};
-async function weather(){try{const res=await fetch("https://www.jma.go.jp/bosai/forecast/data/forecast/280000.json",{signal:AbortSignal.timeout(10000)});if(!res.ok)throw Error();const report=(await res.json())[0],s=report.timeSeries[0],idx=s.timeDefines.findIndex(v=>day(v)===day()),area=s.areas.find(a=>a.area.code==="280010");if(idx<0||!area?.weathers?.[idx])return;const desc=area.weathers[idx].replace(/\s+/g,"");$("weather").textContent="兵庫南部　"+(desc.startsWith("晴")?"晴れ":desc.startsWith("くも")?"くもり":desc.startsWith("雨")?"雨":desc.slice(0,5));$("weather").title="気象庁予報 · "+desc;weatherAt=Date.now()}catch{$("weather").textContent="兵庫南部の天気 ↗";$("weather").title="気象庁で予報を確認"}}
+const nagano={office:"200000",code:"200010",name:"篠ノ井",region:"長野市篠ノ井・長野県北部"};
+const jma="https://www.jma.go.jp/bosai/";
+async function weatherJSON(path){
+  const res=await fetch(jma+path,{signal:AbortSignal.timeout(12000),credentials:"omit",referrerPolicy:"no-referrer"});
+  if(!res.ok)throw Error();
+  return res.json();
+}
+function containsPoint(ring,x,y){
+  let inside=false;
+  for(let i=0,j=ring.length-1;i<ring.length;j=i++){
+    const [a,b]=ring[i],[c,d]=ring[j];
+    if((b>y)!==(d>y)&&x<(c-a)*(y-b)/(d-b)+a)inside=!inside;
+  }
+  return inside;
+}
+let boundaries;
+async function currentRegion(){
+  const {coords}=await new Promise((ok,fail)=>navigator.geolocation.getCurrentPosition(ok,fail,{timeout:8000,maximumAge:300000}));
+  // Coordinates stay on the device. Match the point against public forecast boundaries.
+  boundaries??=(await weatherJSON("common/const/geojson/class10s.json")).features;
+  const match=ring=>containsPoint(ring,coords.longitude,coords.latitude);
+  const feature=boundaries.find(({geometry:g})=>{
+    if(!g||!["Polygon","MultiPolygon"].includes(g.type))return false;
+    const polygons=g.type==="Polygon"?[g.coordinates]:g.coordinates;
+    return polygons.some(([outer,...holes])=>match(outer)&&!holes.some(match));
+  });
+  if(!feature)throw Error();
+  const code=String(feature.properties?.code??feature.id).padStart(6,"0");
+  if(code===nagano.code)return {...nagano,name:Math.hypot((coords.longitude-138.14)*0.8,coords.latitude-36.58)<0.045?"篠ノ井付近":"長野県北部",region:"現在地・長野県北部"};
+  const areas=await weatherJSON("common/const/area.json");
+  const area=areas.class10s[code],office=area.parent;
+  return {code,office,name:"現在地・"+area.name,region:areas.offices[office].name+" "+area.name};
+}
+async function weather(){
+  const el=$("weather");
+  let target=nagano;
+  try{target=await currentRegion()}catch{}
+  el.href=jma+"forecast/#area_type=offices&area_code="+target.office;
+  el.textContent=target.name+"の天気 ↗";
+  el.title=target.region+"の気象庁予報";
+  try{
+    const [report]=await weatherJSON("forecast/data/forecast/"+target.office+".json");
+    const series=report.timeSeries[0],idx=series.timeDefines.findIndex(v=>day(v)===day());
+    const desc=series.areas.find(a=>a.area.code===target.code)?.weathers?.[idx]?.replace(/\s+/g,"");
+    if(!desc)return;
+    el.textContent=target.name+"　"+(desc.startsWith("晴")?"晴れ":desc.startsWith("くも")?"くもり":desc.startsWith("雨")?"雨":desc.slice(0,5));
+    el.title+=" · "+desc;
+    weatherAt=Date.now();
+  }catch{}
+}
 function tick(){if(day()!==displayDay){displayDay=day();if(mode==="demo")data=demoData();else if(G.signedIn())sync()}render()}
 render();if(new URLSearchParams(location.search).get("setup")==="google")settings();weather();setInterval(()=>{if(!document.hidden)tick()},30000);setInterval(()=>{if(!document.hidden&&G.signedIn())sync();if(!document.hidden&&Date.now()-weatherAt>3600000)weather()},300000);document.addEventListener("visibilitychange",()=>{if(!document.hidden){tick();if(G.signedIn()&&Date.now()-(refreshed.tasks||0)>60000)sync()}})
 
