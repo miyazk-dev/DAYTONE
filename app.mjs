@@ -122,13 +122,17 @@ async function settings(){
   };
   updateLinks();projectInput.oninput=updateLinks;
   $("cid").value=configuredId||clientId;
+  if(mode==="google"&&clientId&&!G.signedIn()){
+    $("setup").open=false;
+    button.textContent="Googleに再接続";
+  }
   if(!ownerSetup){$("setup").hidden=true;$("cid").closest("label").hidden=true}
 
   G.loadGoogle().then(()=>{googleReady=true}).catch(e=>{if(isCurrent())status.textContent=e.message});
   button.onclick=async()=>{
     const id=$("cid").value.trim();
     if(!/^[\w.-]+\.apps\.googleusercontent\.com$/.test(id)){status.textContent="作成したクライアントIDを入力してください。";return}
-    if(ownerSetup)localStorage.setItem("desk-client",id);clientId=id;
+    const reconnect=mode==="google"&&id===clientId&&!G.signedIn();
     if(!googleReady){
       try{await G.loadGoogle();googleReady=true;if(isCurrent())status.textContent="もう一度「Googleアカウントを接続」を押してください。"}
       catch(e){if(isCurrent())status.textContent=e.message}return;
@@ -137,7 +141,8 @@ async function settings(){
     $("local").disabled=true;$("close").disabled=true;
     const blockCancel=e=>e.preventDefault();$("dialog").addEventListener("cancel",blockCancel);
     try{
-      await G.authorize(id);
+      await G.authorize(id,reconnect);
+      if(ownerSetup)localStorage.setItem("desk-client",id);clientId=id;
       localStorage.setItem("desk-mode","google");localStorage.setItem("desk-show-demo","off");personalMode=mode="google";version++;data=empty();errors={};refreshed={};busy=false;
       closeModal();await sync();
     }catch(e){if(isCurrent())status.textContent=e.message}
@@ -207,6 +212,10 @@ async function weather(){
   }catch{}
 }
 function tick(){if(day()!==displayDay){displayDay=day();if(mode==="demo")data=demoData();else if(G.signedIn())sync()}render()}
-render();if(new URLSearchParams(location.search).get("setup")==="google")settings();weather();setInterval(()=>{if(!document.hidden)tick()},30000);setInterval(()=>{if(!document.hidden&&G.signedIn())sync();if(!document.hidden&&Date.now()-weatherAt>3600000)weather()},300000);document.addEventListener("visibilitychange",()=>{if(!document.hidden){tick();if(G.signedIn()&&Date.now()-(refreshed.tasks||0)>60000)sync()}})
+const resumed=personalMode==="google"&&G.restore(clientId);
+render();
+if(new URLSearchParams(location.search).get("setup")==="google")settings();
+if(resumed&&mode==="google")sync();
+weather();setInterval(()=>{if(!document.hidden)tick()},30000);setInterval(()=>{if(!document.hidden&&G.signedIn())sync();if(!document.hidden&&Date.now()-weatherAt>3600000)weather()},300000);document.addEventListener("visibilitychange",()=>{if(!document.hidden){tick();if(G.signedIn()&&Date.now()-(refreshed.tasks||0)>60000)sync()}})
 
 
