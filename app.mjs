@@ -73,7 +73,27 @@ function render(){const now=deskNow();paintClock(now);$("date").textContent=new 
  if(modal==="タスク一覧")showTasks()
 }
 function showTasks(){const now=deskNow(),due=dueTasks(data.tasks,now),later=data.tasks.filter(t=>!t.completed&&t.due>day(now)),done=data.tasks.filter(t=>t.completed&&day(t.completed)===day(now));openModal("タスク一覧",[["今日・期限超過・期限なし",due],["今後",later],["本日完了",done]].map(([s,l])=>'<p class="task-group">'+s+" · "+l.length+'</p>'+taskRows(l,true)).join(""))}
-async function sync(){if(mode!=="google")return;if(!G.signedIn()){settings();return}if(busy||writing)return;busy=true;const v=version;render();const start=midnight(deskNow());await Promise.all([["calendar",()=>G.readCalendar(start,start+2*DAY)],["tasks",G.readTasks]].map(async([key,fn])=>{try{const result=await fn();if(v!==version)return;if(key==="calendar")data.events=result;else Object.assign(data,result);refreshed[key]=Date.now();delete errors[key]}catch(err){if(v===version)errors[key]=(key==="calendar"?"予定":"タスク")+"："+err.message}}));if(v!==version)return;busy=false;stateMsg(Object.keys(errors).length?Object.values(errors).join(" / "):"同期済み · 今日と明日の予定 "+data.events.length+"件 ／ 未完了タスク "+data.tasks.filter(t=>!t.completed).length+"件");render()}
+// Retry reads only. Expired credentials require an explicit Google action.
+let retryTimer, retryCount=0;
+function resumeGoogle(force=false){
+  if(document.hidden||mode!=="google"||busy||writing)return;
+  if(!G.signedIn()&&!G.restore(clientId)){
+    render();stateMsg("Googleの認証期限が切れました。「再接続」を押してください。");return;
+  }
+  if(!navigator.onLine){stateMsg("オフライン · 通信復帰時に同期します");return}
+  if(force||Object.keys(errors).length||Date.now()-(refreshed.tasks||0)>60000)sync();
+}
+function scheduleRetry(){
+  clearTimeout(retryTimer);
+  if(!Object.keys(errors).length){retryCount=0;return}
+  if(!G.signedIn()){resumeGoogle();return}
+  if(navigator.onLine&&retryCount<3){
+    retryTimer=setTimeout(()=>resumeGoogle(true),[5000,15000,60000][retryCount++]);
+  }
+}
+window.addEventListener("online",()=>{retryCount=0;resumeGoogle(true)});
+window.addEventListener("pageshow",e=>{if(e.persisted)resumeGoogle()});
+async function sync(){if(mode!=="google")return;if(!G.signedIn()){settings();return}if(busy||writing)return;busy=true;const v=version;render();const start=midnight(deskNow());await Promise.all([["calendar",()=>G.readCalendar(start,start+2*DAY)],["tasks",G.readTasks]].map(async([key,fn])=>{try{const result=await fn();if(v!==version)return;if(key==="calendar")data.events=result;else Object.assign(data,result);refreshed[key]=Date.now();delete errors[key]}catch(err){if(v===version)errors[key]=(key==="calendar"?"予定":"タスク")+"："+err.message}}));if(v!==version)return;busy=false;stateMsg(Object.keys(errors).length?Object.values(errors).join(" / "):"同期済み · 今日と明日の予定 "+data.events.length+"件 ／ 未完了タスク "+data.tasks.filter(t=>!t.completed).length+"件");render();scheduleRetry()}
 async function settings(){
   if(writing || $("dialog").open && modal==="Google連携")return;
   const configuredId=await siteConfig;
@@ -269,11 +289,11 @@ timeSource.onclick=()=>{
 document.addEventListener("visibilitychange",()=>{runClock();if(!document.hidden)syncClock()});
 window.addEventListener("online",syncClock);
 setInterval(syncClock,900000);
-const resumed=personalMode==="google"&&G.restore(clientId);
+if(personalMode==="google")G.restore(clientId);
 render();
 if(new URLSearchParams(location.search).get("setup")==="google")settings();
-if(resumed&&mode==="google")sync();
+if(mode==="google")resumeGoogle(true);
 if(mode==="google"&&clientId)G.loadGoogle().then(()=>{googleReady=true}).catch(()=>{});
-runClock();syncClock();weather();setInterval(()=>{if(!document.hidden)tick()},30000);setInterval(()=>{if(!document.hidden&&G.signedIn())sync();if(!document.hidden&&Date.now()-weatherAt>3600000)weather()},300000);document.addEventListener("visibilitychange",()=>{if(!document.hidden){tick();if(G.signedIn()&&Date.now()-(refreshed.tasks||0)>60000)sync()}})
+runClock();syncClock();weather();setInterval(()=>{if(!document.hidden)tick()},30000);setInterval(()=>{if(!document.hidden&&G.signedIn())sync();if(!document.hidden&&Date.now()-weatherAt>3600000)weather()},300000);document.addEventListener("visibilitychange",()=>{if(!document.hidden){tick();resumeGoogle()}})
 
 
