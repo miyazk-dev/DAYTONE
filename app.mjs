@@ -387,7 +387,9 @@ function setupCode(){
   }));
   return canvas.toDataURL();
 }
-const standalone=navigator.standalone||matchMedia("(display-mode: standalone)").matches;
+const appDisplay=matchMedia("(display-mode: standalone)");
+const isPWA=()=>navigator.standalone===true||appDisplay.matches;
+const standalone=isPWA();
 const versionPanel=document.createElement("section");
 versionPanel.innerHTML='<hr><div class="inline-links"><button type="button" class="secondary" id="ipadSetup">iPad用QR</button></div><p id="updateInfo" class="note" role="status"></p>';
 $("viewDialog").append(versionPanel);
@@ -407,6 +409,13 @@ qrButton.onclick=()=>setupIPad(true);
 const refreshButton=document.createElement("button");
 refreshButton.id="refreshDesk";refreshButton.type="button";refreshButton.className="smallbtn";
 refreshButton.textContent="更新";
+refreshButton.title="アプリの更新を確認して予定とタスクを同期";
+function updateAppMode(){
+  refreshButton.hidden=!isPWA();
+  document.documentElement.toggleAttribute("data-pwa",isPWA());
+}
+updateAppMode();
+appDisplay.addEventListener?.("change",updateAppMode);
 refreshButton.onclick=async()=>{
   refreshButton.disabled=true;
   try{
@@ -485,7 +494,8 @@ if("serviceWorker" in navigator){
   document.addEventListener("visibilitychange",()=>{if(!document.hidden)checkUpdate()});
   window.addEventListener("online",()=>checkUpdate(true));
   document.addEventListener("close",()=>setTimeout(applyUpdate,300),true);
-  setInterval(()=>checkUpdate(),15*60000);
+  window.addEventListener("pageshow",e=>{updateAppMode();if(e.persisted)checkUpdate()});
+  setInterval(()=>{if(isPWA()||Date.now()-lastUpdate>=15*60000)checkUpdate()},5*60000);
   setInterval(()=>{if(updatePending)applyUpdate()},5000);
 }
 checkUpdate();
