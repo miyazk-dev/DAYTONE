@@ -159,5 +159,3 @@ function refresh(){
 setInterval(refresh,30000);
 document.addEventListener("visibilitychange",refresh);
 digest();
-if("serviceWorker" in navigator)navigator.serviceWorker.register("./sw.js").catch(()=>{$("progressStatus").textContent="オフライン保存に失敗しました。"});
-
