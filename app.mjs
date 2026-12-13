@@ -90,7 +90,7 @@ function scheduleRetry(){
 window.addEventListener("online",()=>{retryCount=0;resumeGoogle(true)});
 window.addEventListener("pageshow",e=>{if(e.persisted)resumeGoogle()});
 async function sync(){if(mode!=="google")return;if(!G.signedIn()){settings();return}if(busy||writing)return;busy=true;const v=version;render();const start=midnight(deskNow());await Promise.all([["calendar",()=>G.readCalendar(start,start+2*DAY)],["tasks",G.readTasks]].map(async([key,fn])=>{try{const result=await fn();if(v!==version)return;if(key==="calendar")data.events=result;else Object.assign(data,result);refreshed[key]=Date.now();delete errors[key]}catch(err){if(v===version)errors[key]=(key==="calendar"?"予定":"タスク")+"："+err.message}}));if(v!==version)return;busy=false;stateMsg(Object.keys(errors).length?Object.values(errors).join(" / "):"同期済み · 今日と明日の予定 "+data.events.length+"件 ／ 未完了タスク "+data.tasks.filter(t=>!t.completed).length+"件");render();scheduleRetry()}
-async function settings(){
+async function settings(incoming=""){
   if(writing || $("dialog").open && modal==="Google連携")return;
   const configuredId=await siteConfig;
   if(document.documentElement.dataset.privacy==="on")return;
@@ -137,7 +137,19 @@ async function settings(){
     });
   };
   updateLinks();projectInput.oninput=updateLinks;
-  $("cid").value=configuredId||clientId;
+  const imported=typeof incoming==="string"&&validQRId(incoming);
+  $("cid").value=imported?incoming:configuredId||clientId;
+  if(imported){
+    $("setup").open=false;
+    dialogBody.querySelector(".setup-intro").textContent="QRからIDを入力しました。自分のPCで表示したQRであることを確認し、Googleアカウントを接続してください。"+(clientId&&clientId!==incoming?" 接続に成功すると保存済みのIDが変わります。":"");
+    const copy=document.createElement("button");
+    copy.className="secondary";copy.textContent="ホーム画面版用にIDをコピー";
+    copy.onclick=async()=>{
+      try{await navigator.clipboard.writeText($("cid").value);status.textContent="ホーム画面版で未設定の場合はGoogle連携のID欄に貼り付けてください。"}
+      catch{$("cid").select();status.textContent="選択したIDをコピーしてください。"}
+    };
+    button.after(copy);
+  }
   if(mode==="google"&&clientId&&!G.signedIn()){
     $("setup").open=false;
     button.textContent="Googleに再接続";
@@ -148,7 +160,7 @@ async function settings(){
   button.onclick=async()=>{
     const id=$("cid").value.trim();
     if(!/^[\w.-]+\.apps\.googleusercontent\.com$/.test(id)){status.textContent="作成したクライアントIDを入力してください。";return}
-    const reconnect=mode==="google"&&id===clientId&&!G.signedIn();
+    const reconnect=!imported&&mode==="google"&&id===clientId&&!G.signedIn();
     if(!googleReady){
       try{await G.loadGoogle();googleReady=true;if(isCurrent())status.textContent="もう一度「Googleアカウントを接続」を押してください。"}
       catch(e){if(isCurrent())status.textContent=e.message}return;
@@ -291,9 +303,90 @@ if(mode==="google"&&clientId)G.loadGoogle().then(()=>{googleReady=true}).catch((
 let firstLocation=locate();
 runClock();syncClock();weather(firstLocation);setInterval(()=>{if(!document.hidden)tick()},30000);setInterval(()=>{if(!document.hidden&&G.signedIn())sync();if(!document.hidden&&Date.now()-weatherAt>3600000)weather()},300000);document.addEventListener("visibilitychange",()=>{if(!document.hidden){tick();resumeGoogle()}})
 
-// iPad setup and PWA updates. The QR contains only the public setup URL.
+// QR Model 2, version 8-L, byte mode, mask 0. Two 97-byte blocks, 24 parity bytes each.
+function qrMatrix(text){
+  const bytes=new TextEncoder().encode(text);
+  if(bytes.length>192)throw RangeError("QR容量超過");
+  const data=[64|(bytes.length>>4)];
+  let tail=bytes.length<<4;
+  for(const b of bytes){data.push((tail&255)|(b>>4));tail=b<<4}
+  data.push(tail&255);
+  for(let i=0;data.length<194;i++)data.push(i%2?17:236);
+  function mul(x,y){
+    let n=0;
+    for(;y;y>>=1){if(y&1)n^=x;x=(x<<1)^((x&128)?285:0)}
+    return n;
+  }
+  let gen=[1],root=1;
+  for(let i=0;i<24;i++){
+    gen.push(0);
+    for(let j=gen.length-1;j>0;j--)gen[j]^=mul(gen[j-1],root);
+    root=mul(root,2);
+  }
+  const blocks=[data.slice(0,97),data.slice(97)].map(part=>{
+    const ecc=Array(24).fill(0);
+    for(const b of part){
+      const f=b^ecc.shift();ecc.push(0);
+      for(let i=0;i<24;i++)ecc[i]^=mul(f,gen[i+1]);
+    }
+    return part.concat(ecc);
+  });
+  const words=blocks[0].flatMap((b,i)=>[b,blocks[1][i]]);
+  const m=Array.from({length:49},()=>Array(49).fill(null));
+  for(let i=0;i<49;i++)m[i][6]=m[6][i]=1-i%2;
+  for(const [x,y] of [[3,3],[45,3],[3,45]]){
+    for(let a=-4;a<=4;a++)for(let b=-4;b<=4;b++){
+      const d=Math.max(Math.abs(a),Math.abs(b));
+      if(m[y+b]&&x+a>=0&&x+a<49)m[y+b][x+a]=+(d!==2&&d!==4);
+    }
+  }
+  for(const [x,y] of [[6,24],[24,6],[24,24],[24,42],[42,24],[42,42]])
+    for(let a=-2;a<=2;a++)for(let b=-2;b<=2;b++)m[y+b][x+a]=+(Math.max(Math.abs(a),Math.abs(b))!==1);
+  for(let i=0;i<18;i++){
+    const x=38+i%3,y=Math.floor(i/3);
+    m[x][y]=m[y][x]=(0x85bc>>i)&1;
+  }
+  for(let i=0;i<15;i++){
+    const bit=(0x77c4>>i)&1;
+    m[i<6?i:i<8?i+1:34+i][8]=bit;
+    m[8][i<8?48-i:i===8?7:14-i]=bit;
+  }
+  m[41][8]=1;
+  let k=0,up=true;
+  for(let x=48;x>0;x-=2){
+    if(x===6)x--;
+    for(let j=0;j<49;j++){
+      const y=up?48-j:j;
+      for(let col=x;col>=x-1;col--)if(m[y][col]===null){
+        m[y][col]=((words[k>>3]>>(7-k%8))&1)^+((col+y)%2===0);k++;
+      }
+    }
+    up=!up;
+  }
+  return m;
+}
+
 const setupURL=new URL(location.href);
 const fromQR=setupURL.searchParams.get("setup")==="ipad";
+const validQRId=id=>/^[0-9]+(?:-[a-zA-Z0-9_-]+)?\.apps\.googleusercontent\.com$/.test(id)&&id.length<=130;
+const candidate=fromQR?new URLSearchParams(setupURL.hash.slice(1)).get("client"):"";
+const scannedId=validQRId(candidate)?candidate:"";
+if(fromQR){
+  setupURL.hash="";setupURL.searchParams.delete("setup");
+  history.replaceState(null,"",setupURL);
+}
+function setupCode(){
+  const url=new URL("https://miyazk-dev.github.io/DAYTONE/?setup=ipad");
+  if(validQRId(clientId))url.hash="client="+clientId;
+  const canvas=document.createElement("canvas"),ctx=canvas.getContext("2d");
+  canvas.width=canvas.height=684;
+  ctx.fillStyle="#fff";ctx.fillRect(0,0,684,684);
+  ctx.fillStyle="#071224";
+  qrMatrix(url.href).forEach((row,y)=>row.forEach((bit,x)=>{
+    if(bit)ctx.fillRect((x+4)*12,(y+4)*12,12,12);
+  }));
+  return canvas.toDataURL();
+}
 const standalone=navigator.standalone||matchMedia("(display-mode: standalone)").matches;
 const versionPanel=document.createElement("section");
 versionPanel.innerHTML='<hr><div class="inline-links"><button type="button" class="secondary" id="ipadSetup">iPad用QR</button></div><p id="updateInfo" class="note" role="status"></p>';
@@ -311,9 +404,25 @@ qrButton.id="showSetupQR";
 qrButton.textContent="QRコード";
 qrButton.setAttribute("aria-haspopup","dialog");
 qrButton.onclick=()=>setupIPad(true);
-$("openPlan").after(qrButton);
+const refreshButton=document.createElement("button");
+refreshButton.id="refreshDesk";refreshButton.type="button";refreshButton.className="smallbtn";
+refreshButton.textContent="更新";
+refreshButton.onclick=async()=>{
+  refreshButton.disabled=true;
+  try{
+    await Promise.all([checkUpdate(true),mode==="google"&&G.signedIn()?sync():null]);
+    if(!switching)stateMsg([$("updateInfo").textContent,mode==="google"?(!G.signedIn()?"Googleに再接続してください":Object.keys(errors).length?"Googleの一部を更新できませんでした":busy||writing?"Google更新中":"Google同期済み"):""].filter(Boolean).join(" ／ "));
+  }finally{refreshButton.disabled=false}
+};
+$("openPlan").after(qrButton,refreshButton);
 function setupIPad(showCode,position){
-  const qr=showCode?'<img width="232" height="232" style="display:block;max-width:100%;height:auto;margin:16px auto" alt="DAYTONE iPad初期設定用QR" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAArAAAAKwAQAAAABIP3EbAAAESUlEQVR4nO2d0W6sMAxEh9H9/1/eqzamcQzbl9ZUoHNedgvsKBpcKzIm2V7qwC2qyGJCYLVgZIUJREJgtWBkhQlEQmC1YGSFCURCYLVgZIUJREJgtWBkhQlEQmC1YGSFCURCYLVgZIUJRMIt/x3+za/bcuLjOdqmVxxdP/dzZ79pHa2RFSYQCYHVgpHVBfk258uZXUdWnXn149jH0f1c/Q237AurBSMrTCAS7p9v9ZVnx/f9c5/RjmMj457/pnm0RlaYQCQEVgtGVhfl28rIonkuO7LvWkc44t8bIbIFqwUjK0wgEv4w326HjLvPecex9/j3RohswWrByAoTiIRL8+3r8NeYyc5awvw8/83AHWNF9hOrBSMrTCASLsy32+F07VCYNd054z3DPaM1ssIEIiGwWjCyuiDfHuepa1fCfn5m4Pc1Bf/uKJFNWC0YWWECkdD777Dlfq78HGyt1u5Pydar14yccc9ojawwgUgIrBaMrC6b3+Z3GWbtYD41y9fu3481BXPLhAlEQmC1YGR1MxNO+hNyn+36NsOoIOR+2/kWWr72biYYWWECkRBYLRhZvXteVvu/9lpDnsvOvDv7xvA2YbVgZIUJRML967eDnFnnegmDnH9zDXedC9/NBCMrTCASAqsFI6ucb3dqz1euzp5n2Tn7xduE1YKRFSYQCU+oJ7yWDHtcGWGd+c53Iep17hmtkRUmEAmB1YKR1SXrMc6O2px31xUYz99wWKsJ3LJPrBaMrDCBSHhGf8K29NXmisGeg+v5+u5Z42iNrDCBSAisFoysLu0H29e8nWuC5Ry7Vm7Psi237BOrBSMrTCASntEP9opvM4vWGe1aYRh5ebu1CUZWmEAkBFYLRla1PyH31M4a7rH39uwY89uC1YKRFSYQCU/ov32d5M/ac5tzbZ3tNo/WyAoTiITAasHI6sL9dGqerbPevLLNu90ezC0TJhAJgdWCkdXNTDhdHyy/LbbWFcaRcc3xnYf20RpZYQKREFgtGFld1p9Q98+pZ+pauB+wfsIpVgtGVphAJDxp/7Jt2SOyVhjmjDfv/XDBaI2sMIFICKwWjKwuqCccTp2sNl6/7dfVGa65ZcIEIiGwWjCyupkJy/u8mX2N8blWwlzxNr/78HqACUZWmEAkBFYLRlZrPWHtDVvXoRmz2nX3yJp98XbBasHIChOIhKf0g6nsDJlntmsP7rvdy+5mgpEVJhAJgdWCkdW752U6VA1Gjp09C2tXWF250XgrTCASAqsFI6ubmfBtvq2dCbOWkNdmPD4tu5sJRlaYQCQEVgtGVjXfrvvunq2oMOe3dXcHvC1YLRhZYQKR8JT9ywbru2Znq97WVcjpB7t1JBhZYQKR8Gf9tz/BP/o1st9htWBkhQlEQmC1YGSFCURCYLVgZIUJREJgtWBkhQlEQmC1YGSFCURCYLVgZIUJREJgtWBkhQlEQmC1YGTVZcJ/BsYAjD96YmAAAAAASUVORK5CYII="><p>iPadのカメラで読み取ってください。QRには公開URLだけが入っています。</p>':"";
+  const qr=showCode?'<img width="285" height="285" style="display:block;max-width:100%;height:auto;margin:16px auto" alt="DAYTONE セットアップQR" src="'+setupCode()+'">':"";
+  if(showCode){
+    const note=validQRId(clientId)?"このPCのGoogleクライアントID入りです。iPadで読み取り、接続先を確認してGoogle連携を許可してください。":"初期設定用です。PCで一度Google連携を完了すると、ID入りのQRに変わります。";
+    openModal("iPadセットアップ",qr+"<p>"+note+'</p><p class="note">パスワード、認証トークン、予定は含まれません。</p><button class="primaryaction" id="setupDone">閉じる</button>');
+    $("setupDone").onclick=closeModal;
+    return;
+  }
   const intro=standalone?"ホーム画面から起動しました。学習管理はこのまま使えます。":"Safariの共有メニューから「ホーム画面に追加」を選び、追加したDAYTONEを開いてください。";
   openModal("iPadセットアップ",qr+(showCode?"":position?"<p>現在地に合わせて天気を取得します。</p>":"<p>位置情報を取得できないため、篠ノ井の天気を表示します。</p>")+"<p>"+intro+'</p><p id="setupUpdate" role="status"></p><p class="note">Google連携はホーム画面から初回に設定します。個人データやアカウントはQRで転送されません。</p><button id="setupDone" class="primaryaction">閉じる</button> '+(standalone?'<button id="setupSignIn" class="secondary">Google連携</button>':""));
   $("setupUpdate").textContent=$("updateInfo").textContent;
@@ -330,7 +439,7 @@ $("ipadSetup").onclick=()=>{$("viewDialog").close();setupIPad(true)};
 firstLocation.then(position=>{
 firstLocation=null;
 if(fromQR){
-  setupURL.searchParams.delete("setup");history.replaceState(null,"",setupURL);
+  if(scannedId){settings(scannedId);return}
   setupIPad(false,position);
 }else if(standalone&&!clientId&&!localStorage.getItem("desk-ipad-intro")&&!setupURL.searchParams.has("setup")){
   localStorage.setItem("desk-ipad-intro","1");setupIPad(false,position);
