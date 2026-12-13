@@ -53,7 +53,7 @@ function renderWeek(now) {
   container.dataset.today=today;
 }
 $("addFirstTask").onclick=()=>addTask();
-function render(){const now=Date.now();$("clock").textContent=clock(now);$("date").textContent=new Date(now).toLocaleDateString("ja-JP",{month:"long",day:"numeric",weekday:"short",timeZone:"Asia/Tokyo"});$("sampleMode").textContent=mode==="demo"?"自分のデスクへ":"サンプルを見る";$("sampleMode").disabled=writing||busy;$("source").textContent=mode==="demo"?"サンプル案件":mode==="local"?"この端末のタスク":"Google · "+(busy?"更新中":!G.signedIn()?(clientId?"要接続":"未接続"):Object.keys(errors).length?"一部未更新":refreshed.tasks?"最終更新 "+clock(refreshed.tasks):"接続中");$("connect").textContent=G.signedIn()?"連携設定":"Google連携";$("sync").hidden=mode!=="google";$("sync").disabled=busy||writing;$("sync").textContent=mode==="google"&&!G.signedIn()?"再接続":"更新";$("add").disabled=writing||busy;
+function render(){const now=deskNow();paintClock(now);$("date").textContent=new Date(now).toLocaleDateString("ja-JP",{month:"long",day:"numeric",weekday:"short",timeZone:"Asia/Tokyo"});$("sampleMode").textContent=mode==="demo"?"自分のデスクへ":"サンプルを見る";$("sampleMode").disabled=writing||busy;$("source").textContent=mode==="demo"?"サンプル案件":mode==="local"?"この端末のタスク":"Google · "+(busy?"更新中":!G.signedIn()?(clientId?"要接続":"未接続"):Object.keys(errors).length?"一部未更新":refreshed.tasks?"最終更新 "+clock(refreshed.tasks):"接続中");$("connect").textContent=G.signedIn()?"連携設定":"Google連携";$("sync").hidden=mode!=="google";$("sync").disabled=busy||writing;$("sync").textContent=mode==="google"&&!G.signedIn()?"再接続":"更新";$("add").disabled=writing||busy;
  const e=nextEvent(data.events,now),trip=e?travel(e):null,depart=e&&trip!==null?e.start-(trip+15)*60000:null,minutes=e?Math.max(0,Math.floor(((depart??e.start)-now)/60000)):null,tip=e&&day(e.start)===day(now)?suggestion(data.tasks,minutes??0,now):null;
  const upcoming=nextEvent(data.events.filter(x=>x.start>now),now);
  const departure=upcoming && travel(upcoming)!==null ? upcoming.start-(travel(upcoming)+15)*60000 : null;
@@ -72,8 +72,8 @@ function render(){const now=Date.now();$("clock").textContent=clock(now);$("date
  if(mode==="google"){if(!refreshed.tasks){$("trendMetric").textContent="";$("trend").innerHTML='<p class="empty">タスクの取得後に表示します。</p>'}if(!refreshed.calendar){$("allocation").innerHTML='<p class="empty">予定の取得後に表示します。</p>';$("timeline").innerHTML='<span class="meta">予定を未取得</span>'}}
  if(modal==="タスク一覧")showTasks()
 }
-function showTasks(){const now=Date.now(),due=dueTasks(data.tasks,now),later=data.tasks.filter(t=>!t.completed&&t.due>day(now)),done=data.tasks.filter(t=>t.completed&&day(t.completed)===day(now));openModal("タスク一覧",[["今日・期限超過・期限なし",due],["今後",later],["本日完了",done]].map(([s,l])=>'<p class="task-group">'+s+" · "+l.length+'</p>'+taskRows(l,true)).join(""))}
-async function sync(){if(mode!=="google")return;if(!G.signedIn()){settings();return}if(busy||writing)return;busy=true;const v=version;render();const start=midnight(Date.now());await Promise.all([["calendar",()=>G.readCalendar(start,start+2*DAY)],["tasks",G.readTasks]].map(async([key,fn])=>{try{const result=await fn();if(v!==version)return;if(key==="calendar")data.events=result;else Object.assign(data,result);refreshed[key]=Date.now();delete errors[key]}catch(err){if(v===version)errors[key]=(key==="calendar"?"予定":"タスク")+"："+err.message}}));if(v!==version)return;busy=false;stateMsg(Object.keys(errors).length?Object.values(errors).join(" / "):"同期済み · 今日と明日の予定 "+data.events.length+"件 ／ 未完了タスク "+data.tasks.filter(t=>!t.completed).length+"件");render()}
+function showTasks(){const now=deskNow(),due=dueTasks(data.tasks,now),later=data.tasks.filter(t=>!t.completed&&t.due>day(now)),done=data.tasks.filter(t=>t.completed&&day(t.completed)===day(now));openModal("タスク一覧",[["今日・期限超過・期限なし",due],["今後",later],["本日完了",done]].map(([s,l])=>'<p class="task-group">'+s+" · "+l.length+'</p>'+taskRows(l,true)).join(""))}
+async function sync(){if(mode!=="google")return;if(!G.signedIn()){settings();return}if(busy||writing)return;busy=true;const v=version;render();const start=midnight(deskNow());await Promise.all([["calendar",()=>G.readCalendar(start,start+2*DAY)],["tasks",G.readTasks]].map(async([key,fn])=>{try{const result=await fn();if(v!==version)return;if(key==="calendar")data.events=result;else Object.assign(data,result);refreshed[key]=Date.now();delete errors[key]}catch(err){if(v===version)errors[key]=(key==="calendar"?"予定":"タスク")+"："+err.message}}));if(v!==version)return;busy=false;stateMsg(Object.keys(errors).length?Object.values(errors).join(" / "):"同期済み · 今日と明日の予定 "+data.events.length+"件 ／ 未完了タスク "+data.tasks.filter(t=>!t.completed).length+"件");render()}
 async function settings(){
   if(writing || $("dialog").open && modal==="Google連携")return;
   const configuredId=await siteConfig;
@@ -152,7 +152,7 @@ async function settings(){
 }
 function addTask(){if(mode==="google"&&(!G.signedIn()||!data.lists.length)){settings();return}openModal("タスク追加",'<form id="form"><label class="field">タスク名<input required maxlength="300" id="title" placeholder="例：パンフの修正確認"></label><label class="field">リスト<select id="list">'+data.lists.map(l=>'<option value="'+esc(l.id)+'">'+esc(l.title)+'</option>').join("")+'</select></label><label class="field">期限<input type="date" id="due"></label><label class="field">見込み時間（分）<input id="duration" type="number" min="1" max="999" step="1" placeholder="15"></label><button class="primaryaction" type="submit">追加する</button></form>');$("due").value=day();$("form").onsubmit=async ev=>{ev.preventDefault();if(writing)return;const title=$("title").value.trim(),due=$("due").value,minutes=$("duration").value,list=$("list").value;if(!title){modalMsg("タスク名を入力してください。");return}const notes=minutes?"目安："+minutes+"分":"";writing=true;const submit=ev.target.querySelector("button");submit.disabled=true;try{if(mode==="google")await G.insertTask(list,{title,notes,...(due?{due:due+"T00:00:00.000Z"}:{})});else{const updated=[...data.tasks,{id:crypto.randomUUID(),title,notes,due,list}];if(mode==="demo")saveDemoTasks(updated);else localStorage.setItem("desk-tasks",JSON.stringify(updated));data.tasks=updated}writing=false;closeModal();if(mode==="google")await sync();else render();if(!Object.keys(errors).length)stateMsg("タスクを追加しました。")}catch(e){modalMsg(e.message+" 反映状態を確認してから再度操作してください。")}finally{writing=false;submit.disabled=false}}}
 async function complete(t){if(!t||writing||busy||t.completed)return;writing=true;render();try{if(mode==="google")await G.finishTask(t);else{const updated=data.tasks.map(x=>x===t?{...x,completed:new Date().toISOString()}:x);if(mode==="demo")saveDemoTasks(updated);else localStorage.setItem("desk-tasks",JSON.stringify(updated));data.tasks=updated}writing=false;if(mode==="google")await sync();else render();if(!Object.keys(errors).length)stateMsg("完了しました。")}catch(e){stateMsg(e.message);modalMsg(e.message)}finally{writing=false;render()}}
-function docs(e=nextEvent(data.events,Date.now())){openModal("会議資料",e?'<h3>'+esc(e.title)+'</h3><p class="note">'+eventRow(e,Date.now())+"　"+esc(e.location)+'</p><div class="data-list">'+(e.attachments?.map(a=>'<p>'+safeLink(a.url,a.title)+'</p>').join("")||"この予定に添付資料はありません。")+'</div><div class="inline-links">'+safeLink(e.meet,"会議に参加")+safeLink(e.url,"Googleカレンダーで開く")+'</div>':'<p>資料を表示する予定がありません。</p>')}
+function docs(e=nextEvent(data.events,deskNow())){openModal("会議資料",e?'<h3>'+esc(e.title)+'</h3><p class="note">'+eventRow(e,Date.now())+"　"+esc(e.location)+'</p><div class="data-list">'+(e.attachments?.map(a=>'<p>'+safeLink(a.url,a.title)+'</p>').join("")||"この予定に添付資料はありません。")+'</div><div class="inline-links">'+safeLink(e.meet,"会議に参加")+safeLink(e.url,"Googleカレンダーで開く")+'</div>':'<p>資料を表示する予定がありません。</p>')}
 function travelForm(e){if(!e)return;openModal("移動時間",'<p>'+esc(e.title)+'</p><p class="note">到着は予定の15分前として、出発時刻を計算します。地図の経路検索は行いません。</p><form id="tripForm"><label class="field">見込み移動時間（分）<input required id="trip" type="number" min="0" max="720" step="1"></label><button class="primaryaction">保存</button><button type="button" id="noTrip" class="secondary">移動なし</button></form>');$("trip").value=travel(e)??"";$("tripForm").onsubmit=ev=>{ev.preventDefault();localStorage.setItem(travelKey(e),String(Number($("trip").value)));closeModal();render()};$("noTrip").onclick=()=>{localStorage.setItem(travelKey(e),"off");closeModal();render()}}
 document.addEventListener("click",ev=>{const focusButton=ev.target.closest("[data-task-focus]");if(focusButton){const task=data.tasks[Number(focusButton.dataset.taskFocus)];if(task){if($("dialog").open)closeModal();document.dispatchEvent(new CustomEvent("desktaskfocus",{detail:task.title}))}return}const tr=ev.target.closest("[data-travel]");if(tr)travelForm(data.events[Number(tr.dataset.travel)]);const t=ev.target.closest("[data-task]"),e=ev.target.closest("[data-event]");if(t)complete(data.tasks[Number(t.dataset.task)]);if(e)docs(data.events[Number(e.dataset.event)])});
 $("sampleMode").onclick=()=>{
@@ -215,12 +215,65 @@ async function weather(){
     weatherAt=Date.now();
   }catch{}
 }
-function tick(){if(day()!==displayDay){displayDay=day();if(mode==="demo")data=demoData();else if(G.signedIn())sync()}render()}
+function tick(){if(day(deskNow())!==displayDay){displayDay=day(deskNow());if(mode==="demo")data=demoData();else if(G.signedIn())sync()}render()}
+// The Pages CDN returns a UTC Date header with whole-second resolution.
+let offset=0,lastCheck=0,checking=false,clockTimer;
+const deskNow=()=>Date.now()+offset;
+const seconds=n=>String(new Date(n).getUTCSeconds()).padStart(2,"0");
+const timeSource=document.createElement("button");
+timeSource.type="button";
+timeSource.style.cssText="font-size:12px;color:inherit;padding:0 4px;white-space:nowrap";
+$("clock").parentElement.querySelector(".clock-caption small").replaceWith(timeSource);
+$("clock").style.whiteSpace="nowrap";
+function paintClock(n=deskNow()){
+  const digits=document.createElement("span");
+  digits.style.cssText="font-size:.6em;opacity:.84;letter-spacing:0";
+  digits.textContent=":"+seconds(n);
+  $("clock").replaceChildren(clock(n),digits);
+  $("clock").dateTime=new Date(n).toISOString();
+}
+function runClock(){
+  clearTimeout(clockTimer);
+  if(document.hidden)return;
+  paintClock();
+  clockTimer=setTimeout(runClock,1010-deskNow()%1000);
+}
+function timeStatus(label){
+  timeSource.textContent="JST · "+label;
+  timeSource.title="時刻の詳細と再同期";
+  if(modal==="時刻の同期"&&$("timeDetails")){
+    $("timeDetails").textContent=label+(lastCheck?"　前回の同期 "+clock(lastCheck)+"　端末との差 "+(offset/1000).toFixed(1)+"秒":"");
+    $("checkClock").disabled=checking;
+  }
+}
+async function syncClock(){
+  if(checking||document.hidden)return;
+  checking=true;timeStatus("同期中");
+  try{
+    const start=Date.now(),begin=performance.now();
+    const res=await fetch("./icon-180.png?clock="+start,{method:"HEAD",cache:"no-store",credentials:"omit",signal:AbortSignal.timeout(5000)});
+    const elapsed=performance.now()-begin,stamp=Date.parse(res.headers.get("Date"));
+    if(!res.ok||!Number.isFinite(stamp)||elapsed>2500||Number(res.headers.get("Age"))>0)throw Error();
+    offset=Math.round(stamp+500-start-elapsed/2);
+    lastCheck=deskNow();
+    runClock();tick();
+    timeStatus("同期済み");
+  }catch{timeStatus(lastCheck?"前回の補正":"端末時刻")}
+  finally{checking=false;if($("checkClock"))$("checkClock").disabled=false}
+}
+timeSource.onclick=()=>{
+  const status=timeSource.textContent.slice(6);
+  openModal("時刻の同期",'<p id="timeDetails"></p><p>GitHub Pagesの応答時刻で日本時間を補正します。通信状況などにより秒単位の誤差があります。</p><button class="primaryaction" id="checkClock">今すぐ同期</button>');
+  $("checkClock").onclick=syncClock;timeStatus(status);
+};
+document.addEventListener("visibilitychange",()=>{runClock();if(!document.hidden)syncClock()});
+window.addEventListener("online",syncClock);
+setInterval(syncClock,900000);
 const resumed=personalMode==="google"&&G.restore(clientId);
 render();
 if(new URLSearchParams(location.search).get("setup")==="google")settings();
 if(resumed&&mode==="google")sync();
 if(mode==="google"&&clientId)G.loadGoogle().then(()=>{googleReady=true}).catch(()=>{});
-weather();setInterval(()=>{if(!document.hidden)tick()},30000);setInterval(()=>{if(!document.hidden&&G.signedIn())sync();if(!document.hidden&&Date.now()-weatherAt>3600000)weather()},300000);document.addEventListener("visibilitychange",()=>{if(!document.hidden){tick();if(G.signedIn()&&Date.now()-(refreshed.tasks||0)>60000)sync()}})
+runClock();syncClock();weather();setInterval(()=>{if(!document.hidden)tick()},30000);setInterval(()=>{if(!document.hidden&&G.signedIn())sync();if(!document.hidden&&Date.now()-weatherAt>3600000)weather()},300000);document.addEventListener("visibilitychange",()=>{if(!document.hidden){tick();if(G.signedIn()&&Date.now()-(refreshed.tasks||0)>60000)sync()}})
 
 
