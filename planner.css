@@ -17,3 +17,39 @@
 @media(orientation:portrait) and (max-width:1024px){#planner form{grid-template-columns:1fr 1fr}#planner{width:94vw}}
 @media(max-width:540px){#planner form{grid-template-columns:1fr}#planner .entry>div:first-child{flex-basis:100%}}
 @media(pointer:coarse){main .statusbar{height:auto;min-height:46px;flex-wrap:wrap}main{padding-left:max(16px,env(safe-area-inset-left));padding-right:max(16px,env(safe-area-inset-right))}}
+
+/* Keep all five shortcuts in view without a nested scroll area. */
+.summary-row .progress-panel #progressRows{
+  display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;
+  min-height:max-content;overflow:visible;margin-top:6px;
+}
+#progressStatus:empty{display:none}
+.summary-row #progressRows .digest{
+  min-width:0;min-height:48px;line-height:1.35;padding:5px 8px;
+  font-size:.82rem;border:1px solid var(--edge);border-radius:9px;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;background:#829dc116;
+}
+.summary-row #progressRows .digest:last-child{grid-column:span 2}
+html[data-theme] .summary-row .progress-panel #progressRows .digest b{
+  display:block;min-width:0;margin:0 0 2px;font-size:.78rem;color:var(--ice);
+}
+html[data-theme="glass"] .summary-row .progress-panel #progressRows .digest b{color:#155c68}
+.summary-row #progressRows .digest:is(:hover,:focus-visible){background:#829dc135;border-color:currentColor}
+@media(min-width:640px) and (min-height:540px){
+  html:not([data-privacy="on"]) main{
+    grid-template-rows:auto auto minmax(230px,2.5fr) auto minmax(108px,1.18fr) auto auto;
+  }
+  html:not([data-hide-progress="yes"]) main .summary-row{grid-template-columns:minmax(0,2fr) minmax(0,3fr)}
+}
+@media(min-width:740px) and (min-height:960px) and (max-aspect-ratio:4/5){
+  html:not([data-privacy="on"]) main{
+    grid-template-rows:auto auto minmax(370px,3.55fr) auto minmax(110px,.98fr) auto auto auto;
+  }
+}
+@media(max-width:739px){
+  html:not([data-hide-progress="yes"]) main .summary-row{grid-template-columns:1fr}
+}
+@media(max-width:520px){
+  .summary-row .progress-panel #progressRows{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+#refreshDesk[hidden]{display:none!important}
