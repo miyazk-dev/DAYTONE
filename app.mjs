@@ -304,12 +304,26 @@ const updateLabel=msg=>{
   $("updateInfo").textContent=msg;
   if($("setupUpdate"))$("setupUpdate").textContent=msg;
 };
+const qrButton=document.createElement("button");
+qrButton.type="button";
+qrButton.className="smallbtn";
+qrButton.id="showSetupQR";
+qrButton.textContent="QRコード";
+qrButton.setAttribute("aria-haspopup","dialog");
+qrButton.onclick=()=>setupIPad(true);
+$("openPlan").after(qrButton);
 function setupIPad(showCode,position){
   const qr=showCode?'<img width="232" height="232" style="display:block;max-width:100%;height:auto;margin:16px auto" alt="DAYTONE iPad初期設定用QR" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAArAAAAKwAQAAAABIP3EbAAAESUlEQVR4nO2d0W6sMAxEh9H9/1/eqzamcQzbl9ZUoHNedgvsKBpcKzIm2V7qwC2qyGJCYLVgZIUJREJgtWBkhQlEQmC1YGSFCURCYLVgZIUJREJgtWBkhQlEQmC1YGSFCURCYLVgZIUJRMIt/x3+za/bcuLjOdqmVxxdP/dzZ79pHa2RFSYQCYHVgpHVBfk258uZXUdWnXn149jH0f1c/Q237AurBSMrTCAS7p9v9ZVnx/f9c5/RjmMj457/pnm0RlaYQCQEVgtGVhfl28rIonkuO7LvWkc44t8bIbIFqwUjK0wgEv4w326HjLvPecex9/j3RohswWrByAoTiIRL8+3r8NeYyc5awvw8/83AHWNF9hOrBSMrTCASLsy32+F07VCYNd054z3DPaM1ssIEIiGwWjCyuiDfHuepa1fCfn5m4Pc1Bf/uKJFNWC0YWWECkdD777Dlfq78HGyt1u5Pydar14yccc9ojawwgUgIrBaMrC6b3+Z3GWbtYD41y9fu3481BXPLhAlEQmC1YGR1MxNO+hNyn+36NsOoIOR+2/kWWr72biYYWWECkRBYLRhZvXteVvu/9lpDnsvOvDv7xvA2YbVgZIUJRML967eDnFnnegmDnH9zDXedC9/NBCMrTCASAqsFI6ucb3dqz1euzp5n2Tn7xduE1YKRFSYQCU+oJ7yWDHtcGWGd+c53Iep17hmtkRUmEAmB1YKR1SXrMc6O2px31xUYz99wWKsJ3LJPrBaMrDCBSHhGf8K29NXmisGeg+v5+u5Z42iNrDCBSAisFoysLu0H29e8nWuC5Ry7Vm7Psi237BOrBSMrTCASntEP9opvM4vWGe1aYRh5ebu1CUZWmEAkBFYLRla1PyH31M4a7rH39uwY89uC1YKRFSYQCU/ov32d5M/ac5tzbZ3tNo/WyAoTiITAasHI6sL9dGqerbPevLLNu90ezC0TJhAJgdWCkdXNTDhdHyy/LbbWFcaRcc3xnYf20RpZYQKREFgtGFld1p9Q98+pZ+pauB+wfsIpVgtGVphAJDxp/7Jt2SOyVhjmjDfv/XDBaI2sMIFICKwWjKwuqCccTp2sNl6/7dfVGa65ZcIEIiGwWjCyupkJy/u8mX2N8blWwlzxNr/78HqACUZWmEAkBFYLRlZrPWHtDVvXoRmz2nX3yJp98XbBasHIChOIhKf0g6nsDJlntmsP7rvdy+5mgpEVJhAJgdWCkdW752U6VA1Gjp09C2tXWF250XgrTCASAqsFI6ubmfBtvq2dCbOWkNdmPD4tu5sJRlaYQCQEVgtGVjXfrvvunq2oMOe3dXcHvC1YLRhZYQKR8JT9ywbru2Znq97WVcjpB7t1JBhZYQKR8Gf9tz/BP/o1st9htWBkhQlEQmC1YGSFCURCYLVgZIUJREJgtWBkhQlEQmC1YGSFCURCYLVgZIUJREJgtWBkhQlEQmC1YGTVZcJ/BsYAjD96YmAAAAAASUVORK5CYII="><p>iPadのカメラで読み取ってください。QRには公開URLだけが入っています。</p>':"";
   const intro=standalone?"ホーム画面から起動しました。学習管理はこのまま使えます。":"Safariの共有メニューから「ホーム画面に追加」を選び、追加したDAYTONEを開いてください。";
   openModal("iPadセットアップ",qr+(showCode?"":position?"<p>現在地に合わせて天気を取得します。</p>":"<p>位置情報を取得できないため、篠ノ井の天気を表示します。</p>")+"<p>"+intro+'</p><p id="setupUpdate" role="status"></p><p class="note">Google連携はホーム画面から初回に設定します。個人データやアカウントはQRで転送されません。</p><button id="setupDone" class="primaryaction">閉じる</button> '+(standalone?'<button id="setupSignIn" class="secondary">Google連携</button>':""));
   $("setupUpdate").textContent=$("updateInfo").textContent;
   $("setupDone").onclick=closeModal;
+  if(!showCode){
+    const show=document.createElement("button");
+    show.type="button";show.className="secondary";show.textContent="QRコード";
+    show.onclick=()=>setupIPad(true);
+    $("setupDone").after(show);
+  }
   if($("setupSignIn"))$("setupSignIn").onclick=()=>{closeModal();setTimeout(()=>settings(),100)};
 }
 $("ipadSetup").onclick=()=>{$("viewDialog").close();setupIPad(true)};
