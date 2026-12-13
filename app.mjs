@@ -1,6 +1,5 @@
 import {ownerSetup,siteConfig} from "./config.mjs";
 import {DAY,day,clock,midnight,mins,estimate,nextEvent,dueTasks,suggestion,groups,scheduleAllocation,weekly} from "./model.mjs";
-import {demoData,saveDemoTasks} from "./demo.mjs";
 import * as G from "./google.mjs";import {memoPanel,recording,release} from "./memos.mjs";
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -9,13 +8,10 @@ const paths={calendar:"M4 6h16v14H4z M4 10h16 M8 3v5 M16 3v5",check:"M4 12l5 5L2
 const empty=()=>({events:[],tasks:[],lists:[]});let mode=(localStorage.getItem("desk-mode") || (localStorage.getItem("desk-client")?"google":"local"));
 function localData(){try{return {events:[],tasks:JSON.parse(localStorage.getItem("desk-tasks")||"[]"),lists:[{id:"local",title:"この端末"}]}}catch{return empty()}}
 let personalMode=mode;
-const demoPreference=localStorage.getItem("desk-show-demo");
-if(demoPreference==="on")mode="demo";
-const initialData=m=>m==="demo"?demoData():m==="local"?localData():empty();
+const initialData=m=>m==="local"?localData():empty();
 let data=initialData(mode),version=0,busy=false,writing=false,refreshed={},errors={},modal="",clientId=localStorage.getItem("desk-client")||"",googleReady=false,weatherAt=0,displayDay=day();
 function changeMode(m){version++;mode=m;busy=false;
-  localStorage.setItem("desk-show-demo",m==="demo"?"on":"off");
-  if(m!=="demo"){personalMode=m;localStorage.setItem("desk-mode",m);if(m==="local")G.forget()}
+  personalMode=m;localStorage.setItem("desk-mode",m);if(m==="local")G.forget()
   data=initialData(m);errors={};refreshed={};render()}
 const stateMsg=s=>{$("feedback").textContent=s};const modalMsg=s=>{$("modalStatus").textContent=s};
 function openModal(name,html){modal=name;$("dialogTitle").textContent=name;$("body").innerHTML=html;modalMsg("");if(!$("dialog").open)$("dialog").showModal()}
@@ -53,7 +49,7 @@ function renderWeek(now) {
   container.dataset.today=today;
 }
 $("addFirstTask").onclick=()=>addTask();
-function render(){const now=deskNow();paintClock(now);$("date").textContent=new Date(now).toLocaleDateString("ja-JP",{month:"long",day:"numeric",weekday:"short",timeZone:"Asia/Tokyo"});$("sampleMode").textContent=mode==="demo"?"自分のデスクへ":"サンプルを見る";$("sampleMode").disabled=writing||busy;$("source").textContent=mode==="demo"?"サンプル案件":mode==="local"?"この端末のタスク":"Google · "+(busy?"更新中":!G.signedIn()?(clientId?"要接続":"未接続"):Object.keys(errors).length?"一部未更新":refreshed.tasks?"最終更新 "+clock(refreshed.tasks):"接続中");$("connect").textContent=G.signedIn()?"連携設定":"Google連携";$("sync").hidden=mode!=="google";$("sync").disabled=busy||writing;$("sync").textContent=mode==="google"&&!G.signedIn()?"再接続":"更新";$("add").disabled=writing||busy;
+function render(){const now=deskNow();paintClock(now);$("date").textContent=new Date(now).toLocaleDateString("ja-JP",{month:"long",day:"numeric",weekday:"short",timeZone:"Asia/Tokyo"});$("source").textContent=mode==="local"?"この端末のタスク":"Google · "+(busy?"更新中":!G.signedIn()?(clientId?"要接続":"未接続"):Object.keys(errors).length?"一部未更新":refreshed.tasks?"最終更新 "+clock(refreshed.tasks):"接続中");$("connect").textContent=G.signedIn()?"連携設定":"Google連携";$("sync").hidden=mode!=="google"||G.signedIn();$("sync").disabled=busy||writing;$("add").disabled=writing||busy;
  const e=nextEvent(data.events,now),trip=e?travel(e):null,depart=e&&trip!==null?e.start-(trip+15)*60000:null,minutes=e?Math.max(0,Math.floor(((depart??e.start)-now)/60000)):null,tip=e&&day(e.start)===day(now)?suggestion(data.tasks,minutes??0,now):null;
  const upcoming=nextEvent(data.events.filter(x=>x.start>now),now);
  const departure=upcoming && travel(upcoming)!==null ? upcoming.start-(travel(upcoming)+15)*60000 : null;
@@ -163,23 +159,18 @@ async function settings(){
     try{
       await G.authorize(id,reconnect);
       if(ownerSetup)localStorage.setItem("desk-client",id);clientId=id;
-      localStorage.setItem("desk-mode","google");localStorage.setItem("desk-show-demo","off");personalMode=mode="google";version++;data=empty();errors={};refreshed={};busy=false;
+      localStorage.setItem("desk-mode","google");personalMode=mode="google";version++;data=empty();errors={};refreshed={};busy=false;
       closeModal();await sync();
     }catch(e){if(isCurrent())status.textContent=e.message}
     finally{button.disabled=false;if(isCurrent())$("local").disabled=false;$("close").disabled=false;$("dialog").removeEventListener("cancel",blockCancel)}
   };
   $("local").onclick=()=>{changeMode("local");stateMsg("");closeModal()};
 }
-function addTask(){if(mode==="google"&&(!G.signedIn()||!data.lists.length)){settings();return}openModal("タスク追加",'<form id="form"><label class="field">タスク名<input required maxlength="300" id="title" placeholder="例：パンフの修正確認"></label><label class="field">リスト<select id="list">'+data.lists.map(l=>'<option value="'+esc(l.id)+'">'+esc(l.title)+'</option>').join("")+'</select></label><label class="field">期限<input type="date" id="due"></label><label class="field">見込み時間（分）<input id="duration" type="number" min="1" max="999" step="1" placeholder="15"></label><button class="primaryaction" type="submit">追加する</button></form>');$("due").value=day();$("form").onsubmit=async ev=>{ev.preventDefault();if(writing)return;const title=$("title").value.trim(),due=$("due").value,minutes=$("duration").value,list=$("list").value;if(!title){modalMsg("タスク名を入力してください。");return}const notes=minutes?"目安："+minutes+"分":"";writing=true;const submit=ev.target.querySelector("button");submit.disabled=true;try{if(mode==="google")await G.insertTask(list,{title,notes,...(due?{due:due+"T00:00:00.000Z"}:{})});else{const updated=[...data.tasks,{id:crypto.randomUUID(),title,notes,due,list}];if(mode==="demo")saveDemoTasks(updated);else localStorage.setItem("desk-tasks",JSON.stringify(updated));data.tasks=updated}writing=false;closeModal();if(mode==="google")await sync();else render();if(!Object.keys(errors).length)stateMsg("タスクを追加しました。")}catch(e){modalMsg(e.message+" 反映状態を確認してから再度操作してください。")}finally{writing=false;submit.disabled=false}}}
-async function complete(t){if(!t||writing||busy||t.completed)return;writing=true;render();try{if(mode==="google")await G.finishTask(t);else{const updated=data.tasks.map(x=>x===t?{...x,completed:new Date().toISOString()}:x);if(mode==="demo")saveDemoTasks(updated);else localStorage.setItem("desk-tasks",JSON.stringify(updated));data.tasks=updated}writing=false;if(mode==="google")await sync();else render();if(!Object.keys(errors).length)stateMsg("完了しました。")}catch(e){stateMsg(e.message);modalMsg(e.message)}finally{writing=false;render()}}
+function addTask(){if(mode==="google"&&(!G.signedIn()||!data.lists.length)){settings();return}openModal("タスク追加",'<form id="form"><label class="field">タスク名<input required maxlength="300" id="title" placeholder="例：パンフの修正確認"></label><label class="field">リスト<select id="list">'+data.lists.map(l=>'<option value="'+esc(l.id)+'">'+esc(l.title)+'</option>').join("")+'</select></label><label class="field">期限<input type="date" id="due"></label><label class="field">見込み時間（分）<input id="duration" type="number" min="1" max="999" step="1" placeholder="15"></label><button class="primaryaction" type="submit">追加する</button></form>');$("due").value=day();$("form").onsubmit=async ev=>{ev.preventDefault();if(writing)return;const title=$("title").value.trim(),due=$("due").value,minutes=$("duration").value,list=$("list").value;if(!title){modalMsg("タスク名を入力してください。");return}const notes=minutes?"目安："+minutes+"分":"";writing=true;const submit=ev.target.querySelector("button");submit.disabled=true;try{if(mode==="google")await G.insertTask(list,{title,notes,...(due?{due:due+"T00:00:00.000Z"}:{})});else{const updated=[...data.tasks,{id:crypto.randomUUID(),title,notes,due,list}];localStorage.setItem("desk-tasks",JSON.stringify(updated));data.tasks=updated}writing=false;closeModal();if(mode==="google")await sync();else render();if(!Object.keys(errors).length)stateMsg("タスクを追加しました。")}catch(e){modalMsg(e.message+" 反映状態を確認してから再度操作してください。")}finally{writing=false;submit.disabled=false}}}
+async function complete(t){if(!t||writing||busy||t.completed)return;writing=true;render();try{if(mode==="google")await G.finishTask(t);else{const updated=data.tasks.map(x=>x===t?{...x,completed:new Date().toISOString()}:x);localStorage.setItem("desk-tasks",JSON.stringify(updated));data.tasks=updated}writing=false;if(mode==="google")await sync();else render();if(!Object.keys(errors).length)stateMsg("完了しました。")}catch(e){stateMsg(e.message);modalMsg(e.message)}finally{writing=false;render()}}
 function docs(e=nextEvent(data.events,deskNow())){openModal("会議資料",e?'<h3>'+esc(e.title)+'</h3><p class="note">'+eventRow(e,Date.now())+"　"+esc(e.location)+'</p><div class="data-list">'+(e.attachments?.map(a=>'<p>'+safeLink(a.url,a.title)+'</p>').join("")||"この予定に添付資料はありません。")+'</div><div class="inline-links">'+safeLink(e.meet,"会議に参加")+safeLink(e.url,"Googleカレンダーで開く")+'</div>':'<p>資料を表示する予定がありません。</p>')}
 function travelForm(e){if(!e)return;openModal("移動時間",'<p>'+esc(e.title)+'</p><p class="note">到着は予定の15分前として、出発時刻を計算します。地図の経路検索は行いません。</p><form id="tripForm"><label class="field">見込み移動時間（分）<input required id="trip" type="number" min="0" max="720" step="1"></label><button class="primaryaction">保存</button><button type="button" id="noTrip" class="secondary">移動なし</button></form>');$("trip").value=travel(e)??"";$("tripForm").onsubmit=ev=>{ev.preventDefault();localStorage.setItem(travelKey(e),String(Number($("trip").value)));closeModal();render()};$("noTrip").onclick=()=>{localStorage.setItem(travelKey(e),"off");closeModal();render()}}
 document.addEventListener("click",ev=>{const focusButton=ev.target.closest("[data-task-focus]");if(focusButton){const task=data.tasks[Number(focusButton.dataset.taskFocus)];if(task){if($("dialog").open)closeModal();document.dispatchEvent(new CustomEvent("desktaskfocus",{detail:task.title}))}return}const tr=ev.target.closest("[data-travel]");if(tr)travelForm(data.events[Number(tr.dataset.travel)]);const t=ev.target.closest("[data-task]"),e=ev.target.closest("[data-event]");if(t)complete(data.tasks[Number(t.dataset.task)]);if(e)docs(data.events[Number(e.dataset.event)])});
-$("sampleMode").onclick=()=>{
-  if(writing||busy)return;
-  changeMode(mode==="demo"?personalMode:"demo");stateMsg("");
-  if(mode==="google"&&G.signedIn())sync();
-};
 $("connect").onclick=settings;$("sync").onclick=async()=>{
   if(G.signedIn())return sync();
   await settings();
@@ -201,8 +192,11 @@ function containsPoint(ring,x,y){
   return inside;
 }
 let boundaries;
-async function currentRegion(){
-  const {coords}=await new Promise((ok,fail)=>navigator.geolocation.getCurrentPosition(ok,fail,{timeout:8000,maximumAge:300000}));
+function locate(){
+  return new Promise((ok,fail)=>navigator.geolocation.getCurrentPosition(ok,fail,{timeout:8000,maximumAge:300000})).catch(()=>null);
+}
+async function currentRegion(position){
+  const {coords}=await position;
   // Coordinates stay on the device. Match the point against public forecast boundaries.
   boundaries??=(await weatherJSON("common/const/geojson/class10s.json")).features;
   const match=ring=>containsPoint(ring,coords.longitude,coords.latitude);
@@ -218,10 +212,10 @@ async function currentRegion(){
   const area=areas.class10s[code],office=area.parent;
   return {code,office,name:"現在地・"+area.name,region:areas.offices[office].name+" "+area.name};
 }
-async function weather(){
+async function weather(position=locate()){
   const el=$("weather");
   let target=nagano;
-  try{target=await currentRegion()}catch{}
+  try{target=await currentRegion(position)}catch{}
   el.href=jma+"forecast/#area_type=offices&area_code="+target.office;
   el.textContent=target.name+"の天気 ↗";
   el.title=target.region+"の気象庁予報";
@@ -235,7 +229,7 @@ async function weather(){
     weatherAt=Date.now();
   }catch{}
 }
-function tick(){if(day(deskNow())!==displayDay){displayDay=day(deskNow());if(mode==="demo")data=demoData();else if(G.signedIn())sync()}render()}
+function tick(){if(day(deskNow())!==displayDay){displayDay=day(deskNow());if(G.signedIn())sync()}render()}
 // The Pages CDN returns a UTC Date header with whole-second resolution.
 let offset=0,lastCheck=0,checking=false,clockTimer;
 const deskNow=()=>Date.now()+offset;
@@ -263,7 +257,7 @@ function timeStatus(label){
   timeSource.title="時刻の詳細と再同期";
   if(modal==="時刻の同期"&&$("timeDetails")){
     $("timeDetails").textContent=label+(lastCheck?"　前回の同期 "+clock(lastCheck)+"　端末との差 "+(offset/1000).toFixed(1)+"秒":"");
-    $("checkClock").disabled=checking;
+
   }
 }
 async function syncClock(){
@@ -279,12 +273,12 @@ async function syncClock(){
     runClock();tick();
     timeStatus("同期済み");
   }catch{timeStatus(lastCheck?"前回の補正":"端末時刻")}
-  finally{checking=false;if($("checkClock"))$("checkClock").disabled=false}
+  finally{checking=false;}
 }
 timeSource.onclick=()=>{
   const status=timeSource.textContent.slice(6);
-  openModal("時刻の同期",'<p id="timeDetails"></p><p>GitHub Pagesの応答時刻で日本時間を補正します。通信状況などにより秒単位の誤差があります。</p><button class="primaryaction" id="checkClock">今すぐ同期</button>');
-  $("checkClock").onclick=syncClock;timeStatus(status);
+  openModal("時刻の同期",'<p id="timeDetails"></p><p>GitHub Pagesの応答時刻で日本時間を補正します。通信状況などにより秒単位の誤差があります。</p>');
+  timeStatus(status);
 };
 document.addEventListener("visibilitychange",()=>{runClock();if(!document.hidden)syncClock()});
 window.addEventListener("online",syncClock);
@@ -294,14 +288,15 @@ render();
 if(new URLSearchParams(location.search).get("setup")==="google")settings();
 if(mode==="google")resumeGoogle(true);
 if(mode==="google"&&clientId)G.loadGoogle().then(()=>{googleReady=true}).catch(()=>{});
-runClock();syncClock();weather();setInterval(()=>{if(!document.hidden)tick()},30000);setInterval(()=>{if(!document.hidden&&G.signedIn())sync();if(!document.hidden&&Date.now()-weatherAt>3600000)weather()},300000);document.addEventListener("visibilitychange",()=>{if(!document.hidden){tick();resumeGoogle()}})
+let firstLocation=locate();
+runClock();syncClock();weather(firstLocation);setInterval(()=>{if(!document.hidden)tick()},30000);setInterval(()=>{if(!document.hidden&&G.signedIn())sync();if(!document.hidden&&Date.now()-weatherAt>3600000)weather()},300000);document.addEventListener("visibilitychange",()=>{if(!document.hidden){tick();resumeGoogle()}})
 
 // iPad setup and PWA updates. The QR contains only the public setup URL.
 const setupURL=new URL(location.href);
 const fromQR=setupURL.searchParams.get("setup")==="ipad";
 const standalone=navigator.standalone||matchMedia("(display-mode: standalone)").matches;
 const versionPanel=document.createElement("section");
-versionPanel.innerHTML='<hr><div class="inline-links"><button type="button" class="secondary" id="ipadSetup">iPad用QR</button><button type="button" class="secondary" id="checkUpdate">更新を確認</button></div><p id="updateInfo" class="note" role="status"></p>';
+versionPanel.innerHTML='<hr><div class="inline-links"><button type="button" class="secondary" id="ipadSetup">iPad用QR</button></div><p id="updateInfo" class="note" role="status"></p>';
 $("viewDialog").append(versionPanel);
 let registration;
 let updatePending=false, switching=false, checkingUpdate=false, lastUpdate=0;
@@ -309,21 +304,24 @@ const updateLabel=msg=>{
   $("updateInfo").textContent=msg;
   if($("setupUpdate"))$("setupUpdate").textContent=msg;
 };
-function setupIPad(showCode){
+function setupIPad(showCode,position){
   const qr=showCode?'<img width="232" height="232" style="display:block;max-width:100%;height:auto;margin:16px auto" alt="DAYTONE iPad初期設定用QR" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAArAAAAKwAQAAAABIP3EbAAAESUlEQVR4nO2d0W6sMAxEh9H9/1/eqzamcQzbl9ZUoHNedgvsKBpcKzIm2V7qwC2qyGJCYLVgZIUJREJgtWBkhQlEQmC1YGSFCURCYLVgZIUJREJgtWBkhQlEQmC1YGSFCURCYLVgZIUJRMIt/x3+za/bcuLjOdqmVxxdP/dzZ79pHa2RFSYQCYHVgpHVBfk258uZXUdWnXn149jH0f1c/Q237AurBSMrTCAS7p9v9ZVnx/f9c5/RjmMj457/pnm0RlaYQCQEVgtGVhfl28rIonkuO7LvWkc44t8bIbIFqwUjK0wgEv4w326HjLvPecex9/j3RohswWrByAoTiIRL8+3r8NeYyc5awvw8/83AHWNF9hOrBSMrTCASLsy32+F07VCYNd054z3DPaM1ssIEIiGwWjCyuiDfHuepa1fCfn5m4Pc1Bf/uKJFNWC0YWWECkdD777Dlfq78HGyt1u5Pydar14yccc9ojawwgUgIrBaMrC6b3+Z3GWbtYD41y9fu3481BXPLhAlEQmC1YGR1MxNO+hNyn+36NsOoIOR+2/kWWr72biYYWWECkRBYLRhZvXteVvu/9lpDnsvOvDv7xvA2YbVgZIUJRML967eDnFnnegmDnH9zDXedC9/NBCMrTCASAqsFI6ucb3dqz1euzp5n2Tn7xduE1YKRFSYQCU+oJ7yWDHtcGWGd+c53Iep17hmtkRUmEAmB1YKR1SXrMc6O2px31xUYz99wWKsJ3LJPrBaMrDCBSHhGf8K29NXmisGeg+v5+u5Z42iNrDCBSAisFoysLu0H29e8nWuC5Ry7Vm7Psi237BOrBSMrTCASntEP9opvM4vWGe1aYRh5ebu1CUZWmEAkBFYLRla1PyH31M4a7rH39uwY89uC1YKRFSYQCU/ov32d5M/ac5tzbZ3tNo/WyAoTiITAasHI6sL9dGqerbPevLLNu90ezC0TJhAJgdWCkdXNTDhdHyy/LbbWFcaRcc3xnYf20RpZYQKREFgtGFld1p9Q98+pZ+pauB+wfsIpVgtGVphAJDxp/7Jt2SOyVhjmjDfv/XDBaI2sMIFICKwWjKwuqCccTp2sNl6/7dfVGa65ZcIEIiGwWjCyupkJy/u8mX2N8blWwlzxNr/78HqACUZWmEAkBFYLRlZrPWHtDVvXoRmz2nX3yJp98XbBasHIChOIhKf0g6nsDJlntmsP7rvdy+5mgpEVJhAJgdWCkdW752U6VA1Gjp09C2tXWF250XgrTCASAqsFI6ubmfBtvq2dCbOWkNdmPD4tu5sJRlaYQCQEVgtGVjXfrvvunq2oMOe3dXcHvC1YLRhZYQKR8JT9ywbru2Znq97WVcjpB7t1JBhZYQKR8Gf9tz/BP/o1st9htWBkhQlEQmC1YGSFCURCYLVgZIUJREJgtWBkhQlEQmC1YGSFCURCYLVgZIUJREJgtWBkhQlEQmC1YGTVZcJ/BsYAjD96YmAAAAAASUVORK5CYII="><p>iPadのカメラで読み取ってください。QRには公開URLだけが入っています。</p>':"";
   const intro=standalone?"ホーム画面から起動しました。学習管理はこのまま使えます。":"Safariの共有メニューから「ホーム画面に追加」を選び、追加したDAYTONEを開いてください。";
-  openModal("iPadセットアップ",qr+"<p>"+intro+'</p><p id="setupUpdate" role="status"></p><p class="note">Google連携はホーム画面から初回に設定します。個人データやアカウントはQRで転送されません。</p><button id="setupDone" class="primaryaction">閉じる</button> '+(standalone?'<button id="setupSignIn" class="secondary">Google連携</button>':""));
+  openModal("iPadセットアップ",qr+(showCode?"":position?"<p>現在地に合わせて天気を取得します。</p>":"<p>位置情報を取得できないため、篠ノ井の天気を表示します。</p>")+"<p>"+intro+'</p><p id="setupUpdate" role="status"></p><p class="note">Google連携はホーム画面から初回に設定します。個人データやアカウントはQRで転送されません。</p><button id="setupDone" class="primaryaction">閉じる</button> '+(standalone?'<button id="setupSignIn" class="secondary">Google連携</button>':""));
   $("setupUpdate").textContent=$("updateInfo").textContent;
   $("setupDone").onclick=closeModal;
   if($("setupSignIn"))$("setupSignIn").onclick=()=>{closeModal();setTimeout(()=>settings(),100)};
 }
 $("ipadSetup").onclick=()=>{$("viewDialog").close();setupIPad(true)};
+firstLocation.then(position=>{
+firstLocation=null;
 if(fromQR){
   setupURL.searchParams.delete("setup");history.replaceState(null,"",setupURL);
-  setupIPad(false);
+  setupIPad(false,position);
 }else if(standalone&&!clientId&&!localStorage.getItem("desk-ipad-intro")&&!setupURL.searchParams.has("setup")){
-  localStorage.setItem("desk-ipad-intro","1");setupIPad(false);
+  localStorage.setItem("desk-ipad-intro","1");setupIPad(false,position);
 }
+});
 function applyUpdate(){
   if(!updatePending||switching||document.hidden)return;
   if(writing||busy||recording()||document.querySelector("dialog[open],input:focus,textarea:focus,select:focus,[data-focusing],.is-playing")||$("focusSettings").open){
@@ -332,17 +330,17 @@ function applyUpdate(){
   }
   switching=true;location.reload();
 }
-async function checkUpdate(manual=false){
+async function checkUpdate(force=false){
   if(!("serviceWorker" in navigator)){updateLabel("このブラウザはオフライン保存に未対応です");return}
   if(updatePending){applyUpdate();return}
-  if(checkingUpdate||document.hidden||(!manual&&Date.now()-lastUpdate<60000))return;
+  if(checkingUpdate||document.hidden||(!force&&Date.now()-lastUpdate<60000))return;
   if(!navigator.onLine){updateLabel("オフライン · 通信復帰時に確認します");return}
   checkingUpdate=true;lastUpdate=Date.now();updateLabel("更新を確認中…");
   try{
     const sw=navigator.serviceWorker;
     const existing=registration;
     const reg=registration??=await sw.register("./sw.js",{updateViaCache:"none"});
-    if((manual||existing||sw.controller)&&!reg.installing&&reg.active)await reg.update();
+    if((force||existing||sw.controller)&&!reg.installing&&reg.active)await reg.update();
     if(updatePending)return;
     if(reg.installing){
       const worker=reg.installing;
@@ -367,5 +365,4 @@ if("serviceWorker" in navigator){
   setInterval(()=>checkUpdate(),15*60000);
   setInterval(()=>{if(updatePending)applyUpdate()},5000);
 }
-$("checkUpdate").onclick=()=>checkUpdate(true);
 checkUpdate();
