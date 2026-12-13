@@ -53,7 +53,7 @@ function renderWeek(now) {
   container.dataset.today=today;
 }
 $("addFirstTask").onclick=()=>addTask();
-function render(){const now=Date.now();$("clock").textContent=clock(now);$("date").textContent=new Date(now).toLocaleDateString("ja-JP",{month:"long",day:"numeric",weekday:"short",timeZone:"Asia/Tokyo"});$("sampleMode").textContent=mode==="demo"?"自分のデスクへ":"サンプルを見る";$("sampleMode").disabled=writing||busy;$("source").textContent=mode==="demo"?"サンプル案件":mode==="local"?"この端末のタスク":"Google · "+(busy?"更新中":!G.signedIn()?(clientId?"要接続":"未接続"):Object.keys(errors).length?"一部未更新":refreshed.tasks?"最終更新 "+clock(refreshed.tasks):"接続中");$("connect").textContent=G.signedIn()?"連携設定":"Google連携";$("sync").hidden=mode!=="google";$("sync").disabled=busy||writing;$("add").disabled=writing||busy;
+function render(){const now=Date.now();$("clock").textContent=clock(now);$("date").textContent=new Date(now).toLocaleDateString("ja-JP",{month:"long",day:"numeric",weekday:"short",timeZone:"Asia/Tokyo"});$("sampleMode").textContent=mode==="demo"?"自分のデスクへ":"サンプルを見る";$("sampleMode").disabled=writing||busy;$("source").textContent=mode==="demo"?"サンプル案件":mode==="local"?"この端末のタスク":"Google · "+(busy?"更新中":!G.signedIn()?(clientId?"要接続":"未接続"):Object.keys(errors).length?"一部未更新":refreshed.tasks?"最終更新 "+clock(refreshed.tasks):"接続中");$("connect").textContent=G.signedIn()?"連携設定":"Google連携";$("sync").hidden=mode!=="google";$("sync").disabled=busy||writing;$("sync").textContent=mode==="google"&&!G.signedIn()?"再接続":"更新";$("add").disabled=writing||busy;
  const e=nextEvent(data.events,now),trip=e?travel(e):null,depart=e&&trip!==null?e.start-(trip+15)*60000:null,minutes=e?Math.max(0,Math.floor(((depart??e.start)-now)/60000)):null,tip=e&&day(e.start)===day(now)?suggestion(data.tasks,minutes??0,now):null;
  const upcoming=nextEvent(data.events.filter(x=>x.start>now),now);
  const departure=upcoming && travel(upcoming)!==null ? upcoming.start-(travel(upcoming)+15)*60000 : null;
@@ -160,7 +160,11 @@ $("sampleMode").onclick=()=>{
   changeMode(mode==="demo"?personalMode:"demo");stateMsg("");
   if(mode==="google"&&G.signedIn())sync();
 };
-$("connect").onclick=settings;$("sync").onclick=sync;$("allTasks").onclick=showTasks;$("add").onclick=addTask;$("docs").onclick=()=>docs();$("voice").onclick=()=>{openModal("ボイスメモ","");memoPanel($("body"),$("modalStatus")).catch(()=>modalMsg("この端末の録音データを読み込めませんでした。"))};
+$("connect").onclick=settings;$("sync").onclick=async()=>{
+  if(G.signedIn())return sync();
+  await settings();
+  if(clientId&&googleReady&&$("dialog").open&&$("startGoogle"))$("startGoogle").click();
+};$("allTasks").onclick=showTasks;$("add").onclick=addTask;$("docs").onclick=()=>docs();$("voice").onclick=()=>{openModal("ボイスメモ","");memoPanel($("body"),$("modalStatus")).catch(()=>modalMsg("この端末の録音データを読み込めませんでした。"))};
 const nagano={office:"200000",code:"200010",name:"篠ノ井",region:"長野市篠ノ井・長野県北部"};
 const jma="https://www.jma.go.jp/bosai/";
 async function weatherJSON(path){
@@ -216,6 +220,7 @@ const resumed=personalMode==="google"&&G.restore(clientId);
 render();
 if(new URLSearchParams(location.search).get("setup")==="google")settings();
 if(resumed&&mode==="google")sync();
+if(mode==="google"&&clientId)G.loadGoogle().then(()=>{googleReady=true}).catch(()=>{});
 weather();setInterval(()=>{if(!document.hidden)tick()},30000);setInterval(()=>{if(!document.hidden&&G.signedIn())sync();if(!document.hidden&&Date.now()-weatherAt>3600000)weather()},300000);document.addEventListener("visibilitychange",()=>{if(!document.hidden){tick();if(G.signedIn()&&Date.now()-(refreshed.tasks||0)>60000)sync()}})
 
 
